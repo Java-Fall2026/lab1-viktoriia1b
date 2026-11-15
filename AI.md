@@ -1,89 +1,101 @@
-# Task Context & Prompt for Java Lab 3 Implementation (Variant 9: Event & Conference Management)
+# Task Context & Prompt for Java Lab 4 Implementation (Variant 9: Event & Conference Management)
 
 ## 1. Task Context & Environment
-- **Branch Context:** You are currently checked out on the `lab3` branch in an existing Java project built on top of Lab 1 and Lab 2.
-- **Goal:** Implement File I/O, CSV Parsing, Checked Exceptions, Logging (SLF4J/Logback), and JUnit 5 tests according to **Lab 3 requirements** for **Variant 9: Event & Conference Management**.
+- **Branch Context:** You are currently checked out on the `lab4` branch in an existing Java project built on top of Labs 1–3.
+- **Goal:** Implement Generics, Collections, a generic repository (`GenericRepository<T>`), a functional interface (`IdentityExtractor<T>`), logging, and JUnit 5 unit tests for **Variant 9: Event & Conference Management**.
 - **Package Namespace:** `ua.conference`
+- **Scope:** Modify and add code files only; do not alter git branches or repository structure outside `src/`.
 
 ---
 
-## 2. Technical Requirements & Guidelines
+## 2. Domain Entities & Unique Identity Keys (Variant 9)
+Reuse all existing domain records, classes, and enums from previous labs (`ua.conference.model`):
+1. **`Participant`** (record) — unique identity key: `email` (String, lowercased)
+2. **`Venue`** (record) — unique identity key: `venueCode` (String, e.g., `"HALL-A"`)
+3. **`Event`** (class) — unique identity key: `eventCode` (String)
+4. **`EventRegistration`** (class/record) — unique identity key: composite or natural key (e.g., `event.getEventCode() + ":" + participant.email()`)
+5. **Enums:** `Category` (`TECH`, `SCIENCE`, `BUSINESS`, `ART`), `TicketType` (`STANDARD`, `VIP`, `SPEAKER`, `PRESS`)
 
-### 1. Custom Checked Exception (`ua.conference.exception`)
-- Create a checked exception class `InvalidDataException extends Exception`.
-- Must include **two constructors**:
-  1. `public InvalidDataException(String message)`
-  2. `public InvalidDataException(String message, Throwable cause)`
-- **Note:** Do NOT modify compact constructors of records from Lab 2 (they continue throwing unchecked `IllegalArgumentException`).
+---
 
-### 2. Sample Data File (`data/venues.csv` or `data/participants.csv`)
-- Create a CSV file in the `data/` directory at the repository root containing data for an independent entity from Variant 9 (e.g., `Venue` or `Participant`).
-- File format:
-  - Header line present (e.g., `venueCode,name,capacity`).
-  - Delimiter: comma `,`, no quotes around values, standard UTF-8 encoding.
-  - Must contain **at least 3 invalid lines** with different parsing/validation errors (e.g., non-numeric capacity, blank code/name, invalid capacity <= 0).
+## 3. Technical Requirements & Implementation Details
 
-### 3. File Reader / Loader (`ua.conference.loader`)
-- Create a loader utility class (e.g., `VenueLoader` or `ParticipantLoader`).
-- Functionality:
-  - Read lines using `BufferedReader` or `Files.lines`.
-  - Use `try-with-resources` to guarantee resource closure.
-  - Parse each line into a domain object (`Venue` / `Participant`).
-  - On line-level validation failure or parsing error, catch the internal exception (`IllegalArgumentException`, `NumberFormatException`, etc.) and throw a custom `InvalidDataException` containing the **1-based line number** and the original `cause`.
-  - **Error Recovery:** Catch `InvalidDataException` inside the loader loop, log a `WARN` message, **skip the invalid line**, and continue reading the rest of the file.
-  - **Missing File Handling:** Handle `IOException` or `NoSuchFileException` gracefully (log an `ERROR` message) without throwing an uncaught exception or stopping application execution.
-  - Demonstrate proper usage of `finally` and `multi-catch` blocks where appropriate.
+### 1. Functional Interface `IdentityExtractor<T>` (`ua.conference.repository`)
+- Create a `@FunctionalInterface` named `IdentityExtractor<T>`:
+  ```java
+  package ua.conference.repository;
 
-### 4. Logging Configuration (`SLF4J` + `Logback`)
-- Update `build.gradle` dependencies:
-  ```groovy
-  dependencies {
-      implementation 'org.slf4j:slf4j-api:2.0.9'
-      runtimeOnly 'ch.qos.logback:logback-classic:1.4.11'
+  @FunctionalInterface
+  public interface IdentityExtractor<T> {
+      String extract(T entity);
   }
-Use 3 distinct log levels appropriately:
+  
+  (Note: Parameterizing the key type as IdentityExtractor<T, K> or returning String / Object is acceptable—choose a clean, consistent signature such as IdentityExtractor<T, ID> or IdentityExtractor<T> returning String so all Variant 9 keys work seamlessly).
 
-INFO: Successful file reading completion, total valid loaded records count.
+### 2. Generic Repository GenericRepository<T> (ua.conference.repository)
+Create a parameterized repository class public class GenericRepository<T>:
 
-WARN: Skipping an invalid CSV line (include line number and error detail using parametrized logs {}).
+Accept an IdentityExtractor<T> in its constructor (validate non-null).
 
-ERROR: Attempting to read a non-existent file or critical file access issues.
+Store elements using appropriate Java Collections (e.g., Map<String, T> or List<T> backed by identity checks) to enforce uniqueness by extracted identity.
 
-Log Formatting: Use SLF4J placeholders (e.g., log.info("Loaded {} venues", list.size());) instead of string concatenation. Pass standard exceptions as the last parameter to preserve stack traces.
+Required Methods:
 
-### 5. Unit Testing with JUnit 5 (src/test/java)
-Write at least 6 independent JUnit 5 test cases (using @Test and @DisplayName in English):
+boolean add(T item) (or void add(T item)): Adds an item if its identity does not already exist; handle/prevent duplicate identities cleanly (e.g., return false or log a WARN when a duplicate identity is detected, without corrupting existing data).
 
-Valid Object Creation: Test successful instantiation of records/classes.
+boolean remove(T item) and/or boolean removeByIdentity(String identity): Removes the matching element and logs the operation.
 
-Invalid Data Handling: Verify InvalidDataException is thrown with correct line numbers and messages during line parsing.
+List<T> getAll(): Returns an unmodifiable copy/snapshot (List.copyOf(...)) of all stored elements.
 
-Calculated Methods: Test domain utility functions (e.g., eventDays(Event), daysBeforeEvent(EventRegistration)).
+Optional<T> findByIdentity(String identity): Searches for and returns an Optional<T> matching the unique identity key (return Optional.empty() if null/blank or not found).
 
-Validation Rules: Test edge cases in record compact constructors or setter methods.
-Note: Unit tests must NOT depend on external physical files in data/ (use string streams or mock data where needed).
+int size() / boolean containsIdentity(String identity) (helpful utility methods).
 
-### 6. Application Entry Point (Main.java)
-Update Main.java to demonstrate all required Lab 3 scenarios:
+### 3. Logging (SLF4J)
+Add an SLF4J Logger (LoggerFactory.getLogger(GenericRepository.class)) inside GenericRepository<T>.
 
-Loading from the CSV file containing both valid and invalid lines.
+Log key repository lifecycle operations using parameterized messages ({}):
 
-Attempting to load from a non-existent file path (demonstrating graceful ERROR handling).
+INFO: Successful addition of an entity (including its identity), removal of an entity.
 
-Triggering and catching a setter validation error on a mutable class (e.g., Event).
+WARN: Attempt to add a duplicate entity with an already registered identity (or invalid/null input).
 
-Triggering and demonstrating log output across all 3 levels (INFO, WARN, ERROR).
+DEBUG / INFO: Identity lookup (findByIdentity) results when helpful.
 
-## 3. Language & Formatting Rules
-English Only: Javadoc, code comments, test method names, @DisplayName annotations, and exception messages must be in English.
+### 4. Unit Tests with JUnit 5 (src/test/java/ua/conference/repository)
+Write comprehensive JUnit 5 tests (with @Test and English @DisplayName annotations) verifying:
 
-Ukrainian for Console Output: Console outputs in Main.java intended for the user must be in Ukrainian.
+Adding and retrieving elements across multiple entity types (Participant, Venue, Event, EventRegistration) using lambda/method-reference IdentityExtractor instances.
 
-## 4. Verification Step
-Ensure everything builds and passes tests smoothly:
+Searching existing and non-existing elements via findByIdentity(...) (Optional present vs empty).
+
+Duplicate identity handling (verifying duplicates are rejected/not duplicated and repository size remains consistent).
+
+Removing elements (remove / removeByIdentity) and verifying getAll() immutability/contents.
+
+### 5. Application Entry Point (Main.java)
+Update ua.conference.Main to demonstrate all required scenarios:
+
+Instantiate GenericRepository instances for multiple domain types (Participant, Venue, Event, EventRegistration) using lambda expressions or method references for IdentityExtractor.
+
+Add valid domain objects of different types into their respective repositories.
+
+Perform findByIdentity(...) lookups (both successful hits and missing keys) and display results.
+
+Demonstrate duplicate data handling (attempting to add objects with duplicate email, venueCode, or eventCode) and show the resulting repository state and logs.
+
+Demonstrate element removal and listing all stored items.
+
+### 4. Language & Formatting Standards
+English Only: All Javadoc comments, inline comments, @DisplayName test descriptions, and exception messages must be written in English.
+
+Ukrainian for Console Output: User-facing console output strings in Main.java must be in Ukrainian.
+
+### 5. Verification Step
+Ensure all code compiles cleanly and all unit tests pass:
 
 Execute ./gradlew test
 
 Execute ./gradlew run
 
-Please apply all required code additions and modifications directly to the project.
+Please apply all required additions and modifications directly to the codebase on the lab4 branch.
