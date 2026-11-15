@@ -7,8 +7,6 @@ import java.time.temporal.ChronoUnit;
 
 /** Public validation, normalization, and computed-method entry point for conference models. */
 public final class ConferenceUtils {
-    private static final String[] CATEGORIES = {"TECH", "SCIENCE", "BUSINESS", "ART"};
-    private static final String[] TICKET_TYPES = {"STANDARD", "VIP", "SPEAKER", "PRESS"};
 
     private ConferenceUtils() { }
 
@@ -21,11 +19,11 @@ public final class ConferenceUtils {
     }
 
     public static String normalizeCategory(String value) {
-        return normalizeAllowed(value, "Category", CATEGORIES);
+        return normalizeAllowed(value, "Category", ValidationHelper.CATEGORIES);
     }
 
     public static String normalizeTicketType(String value) {
-        return normalizeAllowed(value, "Ticket type", TICKET_TYPES);
+        return normalizeAllowed(value, "Ticket type", ValidationHelper.TICKET_TYPES);
     }
 
     private static String normalizeAllowed(String value, String fieldName, String[] allowed) {
