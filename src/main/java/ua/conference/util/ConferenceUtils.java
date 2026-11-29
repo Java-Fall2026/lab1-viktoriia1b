@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 
 /** Validation and domain calculations for conference entities. */
 public final class ConferenceUtils {
+
     private ConferenceUtils() { }
 
     public static String requireNotBlank(String value, String fieldName) {
@@ -16,6 +17,19 @@ public final class ConferenceUtils {
 
     public static String normalizeEmail(String value) {
         return FormatHelper.lowercase(requireNotBlank(value, "Email"));
+    }
+
+    public static String normalizeCategory(String value) {
+        return normalizeAllowed(value, "Category", ValidationHelper.CATEGORIES);
+    }
+
+    public static String normalizeTicketType(String value) {
+        return normalizeAllowed(value, "Ticket type", ValidationHelper.TICKET_TYPES);
+    }
+
+    private static String normalizeAllowed(String value, String fieldName, String[] allowed) {
+        String normalized = FormatHelper.uppercase(requireNotBlank(value, fieldName));
+        return ValidationHelper.requireAllowed(normalized, fieldName, allowed);
     }
 
     public static <T> T requireNotNull(T value, String fieldName) {
