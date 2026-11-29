@@ -38,4 +38,12 @@ tasks.withType(Test).configureEach {
     systemProperty 'file.encoding', 'UTF-8'
 }
 
+tasks.register('searchBenchmark', JavaExec) {
+    group = 'application'
+    description = 'Compares repository map lookup with linear list lookup'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'ua.conference.repository.SearchBenchmark'
+    systemProperty 'logback.configurationFile', file('src/main/resources/logback-benchmark.xml')
+}
+
 

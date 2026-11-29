@@ -4,9 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import ua.conference.model.Category;
 import ua.conference.model.Event;
-import ua.conference.model.EventRegistration;
 import ua.conference.model.Participant;
-import ua.conference.model.TicketType;
 import ua.conference.model.Venue;
 
 import java.time.LocalDate;
@@ -15,92 +13,129 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GenericRepositoryTest {
     @Test
-    @DisplayName("Adds and finds a participant by normalized email")
-    void addsAndFindsParticipantByEmail() {
-        GenericRepository<Participant> repository = new GenericRepository<>(Participant::email);
-        Participant participant = new Participant(" ALICE@EXAMPLE.COM ", "Alice Example", "Example Labs");
+    @DisplayName("Adds and finds an entity by identity")
+    void addsAndFindsEntityByIdentity() {
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
 
-        assertTrue(repository.add(participant));
-        assertEquals(1, repository.size());
+        repository.add(participant);
 
-        Optional<Participant> found = repository.findByIdentity("alice@example.com");
-        assertTrue(found.isPresent());
-        assertEquals("alice@example.com", found.get().email());
+        assertEquals(Optional.of(participant), repository.findByIdentity("alice@example.com"));
     }
 
     @Test
-    @DisplayName("Adds and finds multiple domain entities by identity")
-    void addsAndFindsMultipleEntityTypes() {
-        Venue venue = new Venue("HALL-A", "Main Hall", 300);
-        Event event = new Event("CONF-2026", "Java Conference", venue, Category.TECH,
-                LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12));
-        Participant participant = new Participant("bob@example.com", "Bob Example", "Example Labs");
-        EventRegistration registration = new EventRegistration(event, participant, TicketType.VIP,
-                LocalDate.of(2026, 11, 8));
-
-        GenericRepository<Venue> venueRepository = new GenericRepository<>(Venue::venueCode);
-        GenericRepository<Event> eventRepository = new GenericRepository<>(Event::getEventCode);
-        GenericRepository<Participant> participantRepository = new GenericRepository<>(Participant::email);
-        GenericRepository<EventRegistration> registrationRepository = new GenericRepository<>(
-                item -> item.event().getEventCode() + ":" + item.participant().email());
-
-        assertTrue(venueRepository.add(venue));
-        assertTrue(eventRepository.add(event));
-        assertTrue(participantRepository.add(participant));
-        assertTrue(registrationRepository.add(registration));
-
-        assertEquals("HALL-A", venueRepository.findByIdentity("HALL-A").orElseThrow().venueCode());
-        assertEquals("CONF-2026", eventRepository.findByIdentity("CONF-2026").orElseThrow().getEventCode());
-        assertEquals("bob@example.com", participantRepository.findByIdentity("bob@example.com").orElseThrow().email());
-
-        EventRegistration foundRegistration = registrationRepository.findByIdentity("CONF-2026:bob@example.com").orElseThrow();
-        assertEquals("CONF-2026", foundRegistration.event().getEventCode());
-        assertEquals("bob@example.com", foundRegistration.participant().email());
-    }
-
-    @Test
-    @DisplayName("Returns an empty Optional for missing identities")
+    @DisplayName("Returns an empty Optional when an identity is missing")
     void returnsEmptyOptionalForMissingIdentity() {
-        GenericRepository<Participant> repository = new GenericRepository<>(Participant::email);
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+
         assertTrue(repository.findByIdentity("missing@example.com").isEmpty());
-        assertFalse(repository.containsIdentity("missing@example.com"));
     }
 
     @Test
-    @DisplayName("Rejects duplicate identities and preserves repository size")
-    void rejectsDuplicateIdentities() {
-        GenericRepository<Participant> repository = new GenericRepository<>(Participant::email);
-        Participant first = new Participant("alice@example.com", "Alice Example", "Example Labs");
-        Participant second = new Participant("alice@example.com", "Alice Duplicate", "Example Labs");
+    @DisplayName("Throws DuplicateIdentityException when adding a duplicate")
+    void throwsForDuplicateIdentity() {
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
+        repository.add(participant);
 
-        assertTrue(repository.add(first));
-        assertFalse(repository.add(second));
+        DuplicateIdentityException exception = assertThrows(DuplicateIdentityException.class,
+                () -> repository.add(new Participant("alice@example.com", "Another Alice", "Example Labs")));
+
+        assertTrue(exception.getMessage().contains("alice@example.com"));
+        assertTrue(exception.getMessage().contains("Participant"));
         assertEquals(1, repository.size());
-        assertEquals(1, repository.getAll().size());
     }
 
     @Test
-    @DisplayName("Removes items by object or identity and returns an immutable snapshot")
-    void removesItemsAndReturnsImmutableSnapshot() {
-        GenericRepository<Venue> repository = new GenericRepository<>(Venue::venueCode);
-        Venue hallA = new Venue("HALL-A", "Main Hall", 300);
-        Venue hallB = new Venue("HALL-B", "Side Hall", 200);
+    @DisplayName("Returns false for an existing identity without changing the repository")
+    void addIfAbsentRejectsDuplicate() {
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
+        repository.add(participant);
 
-        repository.add(hallA);
-        repository.add(hallB);
-
-        assertTrue(repository.remove(hallA));
+        assertFalse(repository.addIfAbsent(participant));
         assertEquals(1, repository.size());
-        assertTrue(repository.removeByIdentity("HALL-B"));
-        assertTrue(repository.getAll().isEmpty());
+        assertEquals(participant, repository.findByIdentity("alice@example.com").orElseThrow());
+    }
 
-        List<Venue> snapshot = repository.getAll();
-        assertNotNull(snapshot);
-        assertEquals(List.of(), snapshot);
+    @Test
+    @DisplayName("Removes an existing identity and reports a missing identity")
+    void removesExistingAndMissingIdentity() {
+        GenericRepository<Venue> repository = new GenericRepository<>(Venue.class, Venue::venueCode);
+        repository.add(new Venue("HALL-A", "Main Hall", 300));
+
+        assertTrue(repository.removeByIdentity("HALL-A"));
+        assertFalse(repository.removeByIdentity("HALL-A"));
+        assertEquals(0, repository.size());
+    }
+
+    @Test
+    @DisplayName("Returns an immutable snapshot from findAll")
+    void findAllReturnsAnImmutableSnapshot() {
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
+        repository.add(participant);
+        List<Participant> snapshot = repository.findAll();
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> snapshot.add(new Participant("bob@example.com", "Bob Example", "Example Labs")));
+        assertEquals(1, repository.size());
+        assertEquals(List.of(participant), repository.findAll());
+    }
+
+    @Test
+    @DisplayName("Supports records and mutable domain classes")
+    void supportsMultipleDomainTypes() {
+        GenericRepository<Participant> participantRepository =
+                new GenericRepository<>(Participant.class, Participant::email);
+        GenericRepository<Venue> venueRepository = new GenericRepository<>(Venue.class, Venue::venueCode);
+        GenericRepository<Event> eventRepository = new GenericRepository<>(Event.class, Event::getEventCode);
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
+        Venue venue = new Venue("HALL-A", "Main Hall", 300);
+        Event event = new Event("CONF-1", "Conference", venue, Category.TECH,
+                LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12));
+
+        participantRepository.add(participant);
+        venueRepository.add(venue);
+        eventRepository.add(event);
+        event.setTitle("Updated Conference");
+
+        assertEquals(participant, participantRepository.findByIdentity("alice@example.com").orElseThrow());
+        assertEquals(venue, venueRepository.findByIdentity("HALL-A").orElseThrow());
+        assertEquals(event, eventRepository.findByIdentity("CONF-1").orElseThrow());
+        assertEquals("Updated Conference", eventRepository.findByIdentity("CONF-1").orElseThrow().getTitle());
+    }
+
+    @Test
+    @DisplayName("Adds a collection and ignores duplicate identities")
+    void addsCollectionAndIgnoresDuplicates() {
+        GenericRepository<Venue> repository = new GenericRepository<>(Venue.class, Venue::venueCode);
+
+        repository.addAll(List.of(
+                new Venue("HALL-A", "Main Hall", 300),
+                new Venue("HALL-A", "Duplicate Hall", 100),
+                new Venue("HALL-B", "Side Hall", 200)));
+
+        assertEquals(2, repository.size());
+        assertEquals("Main Hall", repository.findByIdentity("HALL-A").orElseThrow().name());
+    }
+
+    @Test
+    @DisplayName("Rejects null items and blank identities")
+    void rejectsNullItemsAndBlankIdentities() {
+        GenericRepository<Participant> repository = new GenericRepository<>(Participant.class, Participant::email);
+        GenericRepository<Participant> blankIdentityRepository =
+                new GenericRepository<>(Participant.class, participant -> " ");
+        Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
+
+        assertThrows(IllegalArgumentException.class, () -> repository.add(null));
+        assertThrows(IllegalArgumentException.class, () -> blankIdentityRepository.add(participant));
+        assertEquals(0, repository.size());
+        assertEquals(0, blankIdentityRepository.size());
     }
 }

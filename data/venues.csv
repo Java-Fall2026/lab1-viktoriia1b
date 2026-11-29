@@ -1,5 +1,6 @@
 venueCode,name,capacity
 HALL-A,Main Hall,300
+HALL-A,Duplicate Main Hall,250
 HALL-B,Innovation Room,120
 HALL-C,Science Auditorium,450
 ,Missing Code Hall,100
