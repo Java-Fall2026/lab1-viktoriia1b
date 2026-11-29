@@ -2,6 +2,9 @@ package ua.conference.util;
 
 /** Package-scoped validation shared by conference utilities. */
 final class ValidationHelper {
+    static final String[] CATEGORIES = {"TECH", "SCIENCE", "BUSINESS", "ART"};
+    static final String[] TICKET_TYPES = {"STANDARD", "VIP", "SPEAKER", "PRESS"};
+
     private ValidationHelper() { }
 
     static <T> T requireNotNull(T value, String fieldName) {
