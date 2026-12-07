@@ -48,6 +48,15 @@ public class EventRepository extends GenericRepository<Event> {
         return result;
     }
 
+    public List<Event> findByCategory(String category) {
+        String checkedCategory = parseCategory(category);
+        List<Event> result = stream()
+                .filter(event -> checkedCategory.equals(event.getCategory()))
+                .toList();
+        logSearch("category " + checkedCategory, result.size());
+        return result;
+    }
+
     public List<Event> findByStartDateBetween(LocalDate from, LocalDate to) {
         requireDateRange(from, to);
         List<Event> result = stream()

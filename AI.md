@@ -1,145 +1,207 @@
-Act as a Senior Java Software Engineer. Inspect the existing codebase in this repository (from Labs 01–05) and implement **Lab 06: Files, Serialization, and Validation** for **Variant 9 (Event & Conference Management)**.
+Act as a Senior Java Software Engineer. Inspect the existing codebase in this repository (from Labs 01–06) and implement **Lab 07: Embedded Jetty Servlets & REST API** for **Variant 9 (Event & Conference Management)**.
 
-Before writing code, inspect `build.gradle`, the existing domain classes (`Participant`, `Venue`, `Event`, `EventRegistration`, `BaseEntity`), `GenericRepository<T>`, `EventRepository`, `VenueRepository`, and `Main` so that all package names, constructors, and method signatures align seamlessly with the existing repository.
+Before writing code, inspect `build.gradle`, `src/main/resources/app.properties`, `Venue`, `Event`, `BaseEntity`, `GenericRepository<T>`, `EventRepository`, `VenueRepository`, `FileStorage<T>`, `DataLoader`, and `Main` so that all package names, constructors, Jackson settings, and method signatures integrate seamlessly with the existing codebase.
 
 ---
 
 ### 1. Domain Context (Variant 9: Event & Conference Management)
-Work with the two domain entities and repositories from Lab 05 (`Venue` / `VenueRepository` and `Event` / `EventRepository`):
-- **`Venue`**:
-  - `String venueCode` (🔑) — not blank, e.g. `"HALL-A"`
-  - `String name` — not blank
-  - `int capacity` — strictly `> 0`
-- **`Event`**:
-  - `String eventCode` (🔑) — not blank
-  - `String title` — not blank
-  - `Venue venue` — not null
-  - `String category` — allowed values: `TECH`, `SCIENCE`, `BUSINESS`, `ART`
-  - `LocalDate startDate` — not null
-  - `LocalDate endDate` — not null; `>= startDate`
+Expose REST endpoints for the two entities and repositories from Labs 05–06:
+- **`Venue`** (`/api/venues`):
+  - `String venueCode` (🔑) — e.g. `"HALL-A"`
+  - `String name`
+  - `int capacity` (`> 0`)
+- **`Event`** (`/api/events`):
+  - `String eventCode` (🔑)
+  - `String title`
+  - `Venue venue`
+  - `String category` (`TECH`, `SCIENCE`, `BUSINESS`, `ART`)
+  - `LocalDate startDate`
+  - `LocalDate endDate` (`>= startDate`)
 
 ---
 
 ### 2. Dependencies (`build.gradle`)
-Add the required dependencies to `build.gradle` (use matching Jackson 2.x versions):
-- `com.fasterxml.jackson.core:jackson-databind`
-- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml`
-- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310`
-- `org.hibernate.validator:hibernate-validator` (which brings `jakarta.validation:jakarta.validation-api`)
-- `org.glassfish.expressly:expressly` (required Expression Language implementation for Hibernate Validator)
+Add embedded Jetty 12 Servlet support to `build.gradle`:
+- `org.eclipse.jetty.ee10:jetty-ee10-servlet` (which brings `jakarta.servlet:jakarta.servlet-api` 6.0)
+- **STRICT RULE:** Do NOT add Spring, JAX-RS (Jersey/RESTEasy), Javalin, or any high-level web framework. Implement routing, status codes, filters, and JSON handling directly with Jakarta Servlets and Jackson.
 
 ---
 
-### 3. Part 1 — Files, `FileStorage<T>`, and `Properties` Configuration
+### 3. Part 1 — Server, Repository Updates, Servlets & Routes
 
-1. **Data Files in `data/` (at repository root)**:
-   Hand-craft three realistic data files in `data/`:
-   - `data/venues.json`: at least **15 records**, including:
-     - at least **3 invalid records**, each violating a *different* validation rule (e.g., blank `venueCode`, invalid `venueCode` pattern/size, non-positive `capacity`);
-     - at least **1 duplicate** `venueCode`.
-   - `data/events.yaml`: at least **15 records** with dates formatted as ISO strings (`2026-11-02`, never arrays of numbers), including:
-     - at least **3 invalid records**, each violating a *different* validation rule (e.g., blank `title`, invalid `category`, `endDate` earlier than `startDate` violating the custom annotation);
-     - at least **1 duplicate** `eventCode`.
-   - `data/broken.json`: a JSON file with a deliberate syntax error (e.g., missing closing brace or trailing malformed token).
+1. **Enhance `GenericRepository<T>` (Thread-Safety + New Methods)**:
+   - Keep all fields in `GenericRepository<T>` strictly `private`.
+   - Make `GenericRepository<T>` thread-safe for concurrent `add`, `addIfAbsent`, `replace`, `removeByIdentity`, and read operations (e.g., backed by `ConcurrentHashMap<String, T>` using atomic operations like `putIfAbsent`, `computeIfPresent`, and `remove`, or explicit locking so check-and-act is atomic: two simultaneous `POST` requests with the same identity must produce strictly one `201` and one `409`).
+   - Add two public methods:
+     - `public boolean replace(T item)` — validates non-null item and non-blank identity; atomically replaces an existing item with the same identity and returns `true`, or returns `false` without adding if no such identity exists.
+     - `public String identityOf(T item)` — validates non-null item and extracts its identity via the private `IdentityExtractor<T>` (keep `IdentityExtractor` private).
 
-2. **`DataFormat` & Generic `FileStorage<T>`**:
-   - Create `public enum DataFormat { JSON, YAML }` with a static helper `fromPath(Path file)` that detects `.json`, `.yaml`, and `.yml` (case-insensitive) and throws `IllegalArgumentException` for any unknown or missing file extension.
-   - Create a single generic class (do NOT create separate JSON/YAML storage classes):
+2. **Configuration (`src/main/resources/app.properties`)**:
+   - Add `server.port=8080` and separate output file paths for shutdown persistence (e.g., `venues.export.path=data/venues_saved.json`, `events.export.path=data/events_saved.yaml`) so original `data/venues.json` and `data/events.yaml` (which contain intentional errors) are never overwritten.
+   - Reuse the `AppConfig` helper from Lab 06 (`getRequiredProperty("server.port")`, throwing an exception whose message contains the missing key name if absent).
+
+3. **`ApiServer`**:
+   - Create `ApiServer`:
      ```java
-     public class FileStorage<T> {
-         public FileStorage(Class<T> type) { ... }
-         public List<T> load(Path file) throws IOException { ... }
-         public void save(Path file, List<T> items) throws IOException { ... }
+     public class ApiServer {
+         public ApiServer(int port, EventRepository events, VenueRepository venues) { ... }
+         public void start() throws Exception { ... }
+         public void stop() throws Exception { ... }
+         public int port() { ... }
      }
      ```
-   - Configure Jackson (`ObjectMapper` for JSON and `YAMLMapper` / `YAMLFactory` for YAML) with `JavaTimeModule` and `SerializationFeature.WRITE_DATES_AS_TIMESTAMPS = false` so `LocalDate` values serialize and deserialize strictly as ISO-8601 strings (`"2026-11-02"`). Ensure `createdAt` from `BaseEntity` does not break Jackson deserialization or `equals` comparisons (e.g., configure `@JsonCreator` / `@JsonProperty` and `@JsonIgnore` on `createdAt` if appropriate).
+   - Port `0` tells Jetty to bind to any free ephemeral port; `port()` returns the actual bound port (`ServerConnector.getLocalPort()`).
+   - Instantiate a single shared `ObjectMapper`, single `Validator`, single `JsonSupport`, both domain servlets (`EventServlet`, `VenueServlet`), and both filters (`LoggingFilter`, `ErrorHandlingFilter`), registering them on `ServletContextHandler`.
+   - Configure Jetty (e.g., via custom `ErrorHandler` or fallback handling) so that unknown paths like `/api/unknown` or unsupported methods return JSON `ApiError` (`404` / `405`) instead of Jetty's default HTML error pages.
 
-3. **Configuration via `src/main/resources/app.properties`**:
-   - Define keys for all file paths (e.g., `venues.input.path=data/venues.json`, `events.input.path=data/events.yaml`, `broken.input.path=data/broken.json`, `venues.output.path=data/venues_exported.json`).
-   - Create a configuration helper (e.g., `AppConfig`) that loads `app.properties` from classpath/resources and exposes `getRequiredProperty(String key)`.
-   - If a requested key is missing or blank, throw an exception (e.g., `IllegalStateException` or `IllegalArgumentException`) whose message **explicitly contains the missing key name**.
-   - **STRICT RULE:** Zero hardcoded file paths in `Main` or production classes (only in `app.properties` and `@TempDir` in tests).
+4. **Domain Servlets (`VenueServlet` & `EventServlet`)**:
+   - Both classes must directly extend `jakarta.servlet.http.HttpServlet` (do NOT create a shared base servlet superclass; extract shared path-parsing or parameter-parsing helpers into standalone utility classes if needed).
+   - Inject dependencies via constructors (`public VenueServlet(VenueRepository repository, JsonSupport json)` and `public EventServlet(EventRepository repository, JsonSupport json)`). Zero static singletons, and zero per-request state stored in servlet instance fields.
+   - Map `VenueServlet` to `/api/venues/*` and `EventServlet` to `/api/events/*`.
 
----
+5. **Routes & HTTP Methods (for both `/api/venues` and `/api/events`)**:
+   - `GET /api/{entities}` -> `200 OK` with JSON array (or `400` if query parameters are invalid).
+   - `GET /api/{entities}/stats` -> `200 OK` with JSON object returning Lab 05 aggregation/grouping statistics (e.g., for venues: total capacity and count; for events: event count grouped by category). Handle `/stats` before `/{id}` lookup.
+   - `GET /api/{entities}/{id}` -> `200 OK` with JSON object, or `404 Not Found` (`ApiError`).
+   - `POST /api/{entities}` -> `201 Created` with created JSON object and `Location: /api/{entities}/{encodedId}` header, or `400` / `409` / `415`.
+   - `PUT /api/{entities}/{id}` -> `200 OK` with updated JSON object, or `400` (validation failure, broken JSON, or body identity does not match `{id}` in URL), `404` (not found), `415` (unsupported media type).
+   - `DELETE /api/{entities}/{id}` -> `204 No Content` (empty body), or `404 Not Found`.
+   - Unsupported HTTP method on a valid path (e.g., `DELETE /api/venues`, `POST /api/venues/HALL-A`) -> `405 Method Not Allowed` (`ApiError`).
+   - Extra nested path segments (e.g., `/api/venues/HALL-A/extra`) -> `404 Not Found` (`ApiError`).
+   - Support URL-encoded identities containing spaces, Cyrillic characters, or special symbols (decode path segments properly with UTF-8).
 
-### 4. Part 2 — Jakarta Validation (Standard & Custom Cross-Field Annotations)
-
-1. **Standard Annotations (minimum 5 distinct annotations with Ukrainian messages)**:
-   Annotate fields of `Venue` and `Event` using at least 5 different Jakarta Validation annotations, each with an explicit **Ukrainian** `message`:
-   - On `Venue`:
-     - `venueCode`: `@NotBlank(message = "...")`, `@Pattern(regexp = "^[A-Z0-9-]+$", message = "...")`
-     - `name`: `@NotBlank(message = "...")`, `@Size(min = 2, max = 100, message = "...")`
-     - `capacity`: `@Positive(message = "...")`, `@Max(value = 100000, message = "...")`
-   - On `Event`:
-     - `eventCode`: `@NotBlank(message = "...")`, `@Size(min = 3, max = 30, message = "...")`
-     - `title`: `@NotBlank(message = "...")`, `@Size(min = 3, max = 150, message = "...")`
-     - `venue`: `@NotNull(message = "...")`
-     - `category`: `@NotBlank(message = "...")`, `@Pattern(regexp = "^(?i)(TECH|SCIENCE|BUSINESS|ART)$", message = "...")`
-     - `startDate`: `@NotNull(message = "...")`
-     - `endDate`: `@NotNull(message = "...")`
-   - **Constructor Refactoring:** Remove manual `IllegalArgumentException` validation checks from `Venue` and `Event` constructors that duplicate these annotations so Jackson can instantiate objects from files and allow Jakarta `Validator` to collect *all* violations per object rather than failing fast during deserialization. Keep safe normalization (e.g., trimming/uppercasing non-null strings) in constructors.
-
-2. **Custom Cross-Field Annotation (`@ValidDateRange`)**:
-   - Create a class-level constraint annotation `@ValidDateRange` (`@Target(ElementType.TYPE)`, `@Retention(RetentionPolicy.RUNTIME)`, `@Constraint(validatedBy = ValidDateRangeValidator.class)`) with a **Ukrainian** default message (e.g., `"Дата завершення події має бути не раніше дати початку"`).
-   - Implement `ValidDateRangeValidator implements ConstraintValidator<ValidDateRange, Event>`: return `true` if `event == null`, `event.getStartDate() == null`, or `event.getEndDate() == null` (letting `@NotNull` report null fields), and otherwise check `!event.getEndDate().isBefore(event.getStartDate())`.
-   - Apply `@ValidDateRange` on `Event`.
+6. **Query Parameters on `GET /api/{entities}`**:
+   - `sort` & `order`: delegate to `findAllSorted(...)` from Lab 05 using `SortOrder` (`ASC` / `DESC`). Map `sort` field names via `Map<String, Comparator<T>>` (NO `if`/`switch` chains on field names).
+   - Filtering (calling Lab 05 search methods):
+     - For `/api/venues`: support `name` (text search), `minCapacity` and/or `maxCapacity` (numeric range search).
+     - For `/api/events`: support `title` (text search), `category`, and/or `from` & `to` (`LocalDate` range search).
+   - Pagination: `limit` (`> 0`) and `offset` (`>= 0`).
+   - All parameters must be combinable in a single request (e.g., `/api/venues?minCapacity=100&sort=capacity&order=DESC&limit=5&offset=0`).
+   - Unknown query parameter names, unknown `sort` keys, invalid `order` (`order=SIDEWAYS`), `limit=-5`, `limit=abc`, `offset=-1`, or unparseable numbers/dates must throw an invalid-parameter exception resulting in `400 Bad Request` (`ApiError`), never `500` or silent ignoring.
 
 ---
 
-### 5. Part 3 — Loading with Rejection (`DataLoader`, `LoadResult`), Logging, Tests & `Main`
+### 4. Part 2 — `JsonSupport`, Validation & `ErrorHandlingFilter`
 
-1. **`LoadResult` & `DataLoader`**:
-   - Define `public record RejectedRecord(int recordNumber, String field, String message)` (or group all violations per rejected record cleanly) and `public record LoadResult(int readCount, int addedCount, List<RejectedRecord> rejected)`.
-   - Implement `DataLoader`:
-     - Reads items using `FileStorage<T>`.
-     - Validates each item (1-based record index) using `jakarta.validation.Validator`. If invalid, records **all** `ConstraintViolation<T>` entries (record number in file, property path/field, Ukrainian message) as rejected—not just the first violation—and skips adding the item.
-     - Attempts to add valid items to `GenericRepository<T>`. If `DuplicateIdentityException` is thrown, catches it and records a rejected entry for that record number and identity field rather than crashing.
-     - If `FileStorage.load(file)` fails due to `IOException` (missing file or JSON/YAML syntax error), catches the exception, logs it at `ERROR`, and returns a `LoadResult` describing the file-level failure so loading of other files continues uninterrupted.
-     - **No file in `data/` may crash the program.**
+1. **`JsonSupport` & Shared `ObjectMapper` Configuration**:
+   - Extract `ObjectMapper` creation/configuration (ISO-8601 `LocalDate` strings via `JavaTimeModule`, `WRITE_DATES_AS_TIMESTAMPS = false`, ignoring `createdAt`, and failing on unknown JSON properties via `DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES = true`) into one shared factory/helper used by BOTH `FileStorage` (Lab 06) and `JsonSupport`.
+   - Implement `JsonSupport`:
+     ```java
+     public class JsonSupport {
+         public JsonSupport(ObjectMapper mapper, Validator validator) { ... }
+         public <T> T readValid(HttpServletRequest request, Class<T> type) throws IOException { ... }
+         public <T> void write(HttpServletResponse response, int status, T body) throws IOException { ... }
+     }
+     ```
+   - `readValid`: checks `Content-Type` starts with `application/json` (if not, throws exception mapped to `415`), parses JSON body (catching Jackson exceptions and constructor `IllegalArgumentException` and throwing a `400` exception), and validates with `Validator` (including `@ValidDateRange` on `Event`; if violations exist, throws a validation exception carrying all `ConstraintViolation` items mapped to `400`).
+   - `write`: sets HTTP status, sets `Content-Type: application/json; charset=UTF-8`, and serializes `body` as UTF-8 JSON.
 
-2. **SLF4J Logging (3 levels: `INFO`, `WARN`, `ERROR`)**:
-   - `INFO`: Per-file summary logging how many records were read, added, and rejected.
-   - `WARN`: Separate log line for each rejected record (record number, field, reason).
-   - `ERROR`: File read/parse failure (syntax error in `broken.json` or missing file), including the exception.
+2. **`ErrorHandlingFilter` & `ApiError`**:
+   - Define `public record FieldViolation(String field, String message)` and:
+     ```java
+     public record ApiError(
+         int status,
+         String error,
+         String message,
+         String path,
+         List<FieldViolation> violations
+     ) {}
+     ```
+   - Create custom unchecked HTTP exceptions (e.g., `ApiException` with HTTP status, standard English status phrase `error`, Ukrainian user-facing `message`, and optional `List<FieldViolation>`).
+   - `ErrorHandlingFilter` (`jakarta.servlet.Filter` mapped to `/*`) wraps `chain.doFilter(...)` in `try-catch` and is the **ONLY** place converting exceptions into HTTP error responses (zero `try-catch` for HTTP status codes inside servlets or `JsonSupport`):
+     - Validation failure -> `400` (`"Bad Request"`, Ukrainian message, populated `violations` list).
+     - Broken JSON / type mismatch / unknown property / invalid query param / PUT identity mismatch -> `400` (`"Bad Request"`, Ukrainian message, empty `violations`).
+     - Resource not found -> `404` (`"Not Found"`, Ukrainian message, empty `violations`).
+     - Method not allowed -> `405` (`"Method Not Allowed"`, Ukrainian message, empty `violations`).
+     - `DuplicateIdentityException` -> `409` (`"Conflict"`, Ukrainian message, empty `violations`).
+     - Wrong `Content-Type` -> `415` (`"Unsupported Media Type"`, Ukrainian message, empty `violations`).
+     - Any unexpected `Exception` -> `500` (`"Internal Server Error"`, generic Ukrainian message without stack trace or internal exception text; log the full stack trace ONCE here at `ERROR`).
 
-3. **JUnit 5 Tests (Minimum 10 tests, using `@TempDir` — NEVER `data/`)**:
-   Write at least 10 JUnit 5 tests with English `@DisplayName` annotations verifying:
-   1. JSON round-trip: `FileStorage.save` followed by `load` returns an equal list.
-   2. YAML round-trip: `FileStorage.save` followed by `load` returns an equal list.
-   3. Saved file serializes `LocalDate` as an ISO string (`"2026-11-02"`), verified by reading raw file content.
-   4. Unknown file extension in `FileStorage` throws an exception.
-   5. Parameterized/individual tests verifying every standard Jakarta Validation annotation catches invalid values and reports the expected field name.
-   6. Custom annotation `@ValidDateRange`: valid `Event` passes validation (`violations.isEmpty()`), while `Event` with `endDate < startDate` fails validation.
-   7. `DataLoader` with invalid records: repository contains only valid items; `LoadResult` reports exact rejected count and captures multiple violations on a single invalid record.
-   8. Duplicate identity in input file is recorded in `LoadResult.rejected()` and does not throw an exception out of `DataLoader`.
-   9. Syntactically broken JSON file and non-existent file do not crash `DataLoader` (returns `LoadResult` cleanly).
-   10. Missing key in `Properties` configuration throws an exception whose message contains the missing key name.
+---
 
-4. **Update `Main` (Ukrainian console output)**:
-   Demonstrate all 7 required steps:
-   1. Read configuration from `app.properties`.
-   2. Load both domain files (`venues` and `events`) via `DataLoader` and print summaries (read, added, rejected).
-   3. Print all rejected records — one line per rejected record.
-   4. Attempt to load `broken.json` and show that the program handles it gracefully.
-   5. Modify repository contents (e.g., add a new venue or remove an existing one) and save to the output file configured in `app.properties`.
-   6. Reload the saved file via `FileStorage` and verify/print that its contents match the repository.
-   7. Demonstrate SLF4J logging across `INFO`, `WARN`, and `ERROR`.
+### 5. Part 3 — Logging Filter, `Main`, `requests.http`, Tests & `README.md`
 
-5. **Update `AI`.md` (for branch `lab6`)**:
-   - Add a 2–3 sentence explanation in **Ukrainian** justifying which validation checks were removed from constructors vs kept, considering how Jackson instantiates objects from files.
+1. **`LoggingFilter` (SLF4J)**:
+   - Second `jakarta.servlet.Filter` mapped to `/*` (registered before `ErrorHandlingFilter` so it observes the final HTTP status code set by `ErrorHandlingFilter`, including `500`).
+   - Measures duration in milliseconds and logs every request in a single line: HTTP method, request URI (including query string if present), final status code, and duration in `ms`.
+   - Log level by status: `2xx` -> `INFO`, `4xx` -> `WARN`, `5xx` -> `ERROR` (without stack trace, since `ErrorHandlingFilter` logs the stack trace).
+
+2. **Update `Main` (Ukrainian console output)**:
+   - Read server port and input/export file paths from `app.properties`.
+   - Load `data/venues.json` and `data/events.yaml` via `DataLoader` (Lab 06) and print summaries (read, added, rejected).
+   - Start `ApiServer` and print the URL where it is listening (`http://localhost:<port>`).
+   - Register a JVM shutdown hook (`Runtime.getRuntime().addShutdownHook`) that stops `ApiServer` gracefully and persists both repositories via `FileStorage` to the configured export paths (`venues.export.path`, `events.export.path`).
+
+3. **`requests.http` (at repository root)**:
+   - Create an HTTP Client file (`requests.http`) with ready-to-run requests covering:
+     - `GET /api/venues` and `GET /api/events` (plain, filtered + sorted + paginated, and `/stats`)
+     - `GET /api/venues/{id}` and `GET /api/events/{id}`
+     - `POST /api/venues` and `POST /api/events`
+     - `PUT /api/venues/{id}` and `PUT /api/events/{id}`
+     - `DELETE /api/venues/{id}` and `DELETE /api/events/{id}`
+     - Error scenarios: `400` (validation failure with multiple violations + custom `@ValidDateRange`, broken JSON, invalid query param, PUT path/body identity mismatch), `404` (missing ID and unknown path), `405` (unsupported method), `409` (duplicate identity on POST), `415` (wrong `Content-Type`).
+
+4. **JUnit 5 Integration Tests (Minimum 12 tests — cover all 14 scenarios)**:
+   - Each test starts a real `ApiServer` on port `0` with fresh repositories and sends HTTP requests using `java.net.http.HttpClient`. Tests must be completely independent of execution order and files in `data/`.
+   - Write tests with English `@DisplayName` annotations verifying all 14 scenarios:
+     1. `GET` collection: `200`, expected JSON array length, `Content-Type` contains `application/json` and `charset=UTF-8`.
+     2. `GET` by identity: `200` for existing entity; `404` with `ApiError` body for missing entity.
+     3. `POST` valid object: `201`, `Location` header present, and `GET` to `Location` returns the created object.
+     4. `POST` invalid object: `400`, `ApiError.violations` contains expected count of violations including custom `@ValidDateRange`; repository size unchanged.
+     5. `POST` duplicate identity: `409` (`ApiError`); repository size unchanged.
+     6. `POST` syntactically broken JSON: `400` (not `500`).
+     7. `POST` with `Content-Type: text/plain`: `415`.
+     8. `PUT`: existing entity returns `200` and updates are visible via `GET`; missing entity returns `404`; mismatched identity between URL path and JSON body returns `400`.
+     9. `DELETE`: returns `204`, subsequent `GET` returns `404`.
+     10. Unsupported HTTP method returns `405` in `ApiError` format.
+     11. `order=ASC` and `order=DESC` produce mutually reversed lists; unknown `sort` value returns `400`.
+     12. Range filter + pagination (`limit` & `offset`) returns the expected subset.
+     13. Entity with Ukrainian text (`Cyrillic`) survives `POST` and `GET` round-trip intact without encoding corruption.
+     14. Concurrency test: multiple threads simultaneously send `POST` with the same identity (via `ExecutorService` / `CompletableFuture` + `HttpClient.sendAsync`) -> strictly one `201`, all others `409`, and repository size increases by `1`.
+
+5. **Update `AI`.md` (for branch `lab7`)**:
+   - Add a complete Markdown table of all endpoints for `Venue` and `Event` (HTTP method, path, query parameters, status codes).
+   - Document the design decision on unknown JSON fields (`400 Bad Request`) and unknown query parameters (`400 Bad Request`).
+   - Add a 2–3 sentence explanation in **Ukrainian** of how `GenericRepository<T>` ensures thread safety under concurrent requests and why separate check-then-act (`findByIdentity` followed by `add`) causes race conditions.
    - Add a placeholder section `## 🤖 Частина про AI` (5–7 sentences in Ukrainian).
 
 ---
 
 ### 6. Formatting & Language Rules
-- **English ONLY** for all code, class/method names, comments, Javadoc, `@DisplayName`, and exception messages.
-- **Ukrainian ONLY** for user-facing console output in `Main`, Jakarta Validation annotation `message` attributes, and `README.md` explanations.
-- **Zero raw types** and **zero hardcoded file paths** in source code.
+- **English ONLY** for all Java code, class/method names, comments, Javadoc, `@DisplayName`, exception messages, and `ApiError.error` (e.g., `"Bad Request"`, `"Not Found"`, `"Conflict"`).
+- **Ukrainian ONLY** for user-facing strings: `Main` console output, Jakarta Validation annotation `message` attributes, `ApiError.message`, and `README.md` explanations.
+- **Zero raw types** and **zero hardcoded ports or file paths** in production code.
 
-## Лабораторна робота №6 — обґрунтування валідації
 
-Із конструкторів `Venue` та `Event` прибрано перевірки, які дублюють Jakarta Validation, щоб Jackson міг створити об’єкт і валідатор міг зібрати всі порушення для одного запису. У конструкторах залишено лише безпечне обрізання пробілів і нормалізацію категорії; правила обов’язковості, формату, меж чисел та узгодженості дат перевіряються анотаціями.
+## Embedded Jetty, Servlets і REST API
 
-## AI
+Сервер використовує вбудований Jetty 12 та Jakarta Servlets. Запуск виконується через `Main`; порт і шляхи до файлів задаються в `app.properties`. Приклади запитів для REST-клієнта збережено у [requests.http](./requests.http).
 
-Для Лабораторної роботи №6 AI отримав запит реалізувати серіалізацію JSON/YAML, конфігурацію шляхів і перевірку Venue та Event для варіанта 9. У промпті також вимагалися обробка помилкових записів і дублікатів, журналювання, демонстрація в `Main` та щонайменше десять тестів із тимчасовими файлами. Вручну перевірте, що всі порушення одного об’єкта потрапляють до результату завантаження. Переконайтеся, що дати у файлах і після серіалізації мають формат ISO, а некоректний файл не зупиняє обробку інших даних. Запустіть повний набір тестів і перевірте фактичні підсумки читання, додавання та відхилення записів. За потреби уточніть тестові дані, тексти повідомлень і приклади відповідно до вимог викладача.
+## Ендпоінти
+
+| Метод | Шлях | Параметри запиту | Успішна відповідь | Помилки |
+|---|---|---|---|---|
+| GET | `/api/venues` | `name`, `minCapacity`, `maxCapacity`, `sort`, `order`, `limit`, `offset` | 200 | 400 |
+| GET | `/api/venues/stats` | — | 200 | 400 |
+| GET | `/api/venues/{id}` | — | 200 | 404 |
+| POST | `/api/venues` | JSON body | 201, `Location` | 400, 409, 415 |
+| PUT | `/api/venues/{id}` | JSON body | 200 | 400, 404, 415 |
+| DELETE | `/api/venues/{id}` | — | 204 | 404 |
+| GET | `/api/events` | `title`, `category`, `from`, `to`, `sort`, `order`, `limit`, `offset` | 200 | 400 |
+| GET | `/api/events/stats` | — | 200 | 400 |
+| GET | `/api/events/{id}` | — | 200 | 404 |
+| POST | `/api/events` | JSON body | 201, `Location` | 400, 409, 415 |
+| PUT | `/api/events/{id}` | JSON body | 200 | 400, 404, 415 |
+| DELETE | `/api/events/{id}` | — | 204 | 404 |
+| будь-який | невідомий маршрут | — | — | 404 |
+| непідтримуваний | відомий маршрут | — | — | 405 |
+
+Невідомі поля JSON відхиляються з `400 Bad Request`, щоб помилки у структурі тіла не ігнорувалися. Невідомі параметри запиту, значення сортування чи некоректні значення фільтрів також повертають `400 Bad Request`.
+
+## Потокобезпечність
+
+`GenericRepository<T>` зберігає записи в `ConcurrentHashMap`, а `putIfAbsent` атомарно гарантує, що серед одночасних запитів із тим самим ідентифікатором лише один додасть запис. Окремі виклики `findByIdentity` і `add` не є атомарною операцією: кілька потоків можуть одночасно не знайти запис і потім усі спробувати його додати.
+
+## 🤖 AI
+
+Для цієї роботи AI отримав завдання реалізувати REST API для майданчиків і подій на вбудованих Jetty та Jakarta Servlets. У промпті були задані CRUD-маршрути, фільтри, сортування, пагінація, формати помилок і потокобезпечність репозиторію. Також вимагалися інтеграційні тести з реальним HTTP-сервером та приклади запитів у `requests.http`. Вручну слід перевірити правильність HTTP-статусів і структури `ApiError` для кожного класу помилок. Перевірте конкуренцію POST-запитів з однаковою ідентичністю та роботу URL-кодування для кирилиці й пробілів. Запустіть повний Gradle build і пройдіть приклади запитів на локальному сервері. За потреби уточніть тексти відповідей і перелік параметрів відповідно до вимог викладача.
