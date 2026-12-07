@@ -1,9 +1,11 @@
 package ua.conference.model;
 
 import ua.conference.util.ConferenceUtils;
-import java.time.LocalDate;
 
-public class Event {
+import java.time.LocalDate;
+import java.util.Objects;
+
+public class Event implements Comparable<Event> {
     private final String eventCode;
     private String title;
     private final Venue venue;
@@ -48,5 +50,20 @@ public class Event {
         LocalDate checkedEndDate = ConferenceUtils.requireNotNull(endDate, "End date");
         validateDateRange(startDate, checkedEndDate);
         this.endDate = checkedEndDate;
+    }
+
+    @Override
+    public int compareTo(Event other) {
+        return eventCode.compareTo(Objects.requireNonNull(other, "Other event must not be null").eventCode);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return this == other || other instanceof Event event && eventCode.equals(event.eventCode);
+    }
+
+    @Override
+    public int hashCode() {
+        return eventCode.hashCode();
     }
 }
