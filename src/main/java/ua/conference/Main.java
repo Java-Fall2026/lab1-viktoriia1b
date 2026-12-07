@@ -22,9 +22,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.TreeSet;
-import java.util.stream.Stream;
 
 public class Main {
     private static final Logger LOGGER = LoggerFactory.getLogger(Main.class);

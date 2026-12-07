@@ -1,6 +1,6 @@
 Act as a Senior Java Software Engineer. Inspect the existing codebase in this repository (from Labs 01–05) and implement **Lab 06: Files, Serialization, and Validation** for **Variant 9 (Event & Conference Management)**.
 
-Before writing code, inspect the existing domain classes/records (`Participant`, `Venue`, `Event`, `EventRegistration`), `GenericRepository<T>`, `IdentityExtractor<T>`, and `Main` so that all method signatures, package names, and accessor names (`get...()` vs record accessors) match the existing codebase seamlessly.
+Before writing code, inspect `build.gradle`, the existing domain classes (`Participant`, `Venue`, `Event`, `EventRegistration`, `BaseEntity`), `GenericRepository<T>`, `EventRepository`, `VenueRepository`, and `Main` so that all package names, constructors, and method signatures align seamlessly with the existing repository.
 
 ---
 

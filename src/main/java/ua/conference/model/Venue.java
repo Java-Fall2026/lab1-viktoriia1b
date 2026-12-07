@@ -46,19 +46,4 @@ public record Venue(
     public int hashCode() {
         return Objects.hashCode(venueCode);
     }
-
-    @Override
-    public int compareTo(Venue other) {
-        return venueCode.compareTo(Objects.requireNonNull(other, "Other venue must not be null").venueCode);
-    }
-
-    @Override
-    public boolean equals(Object other) {
-        return this == other || other instanceof Venue venue && venueCode.equals(venue.venueCode);
-    }
-
-    @Override
-    public int hashCode() {
-        return venueCode.hashCode();
-    }
 }
