@@ -1,0 +1,20 @@
+[
+  {"venueCode": "HALL-A", "name": "Central Conference Hall", "capacity": 900},
+  {"venueCode": "HALL-B", "name": "Innovation Center", "capacity": 420},
+  {"venueCode": "HALL-C", "name": "Science Auditorium", "capacity": 650},
+  {"venueCode": "HALL-D", "name": "Art Pavilion", "capacity": 280},
+  {"venueCode": "HALL-E", "name": "North Meeting Room", "capacity": 120},
+  {"venueCode": "HALL-F", "name": "Business Forum", "capacity": 500},
+  {"venueCode": "HALL-G", "name": "Research Theater", "capacity": 340},
+  {"venueCode": "HALL-H", "name": "Digital Stage", "capacity": 210},
+  {"venueCode": "HALL-I", "name": "Global Summit Hall", "capacity": 780},
+  {"venueCode": "HALL-J", "name": "Workshop Studio", "capacity": 96},
+  {"venueCode": "HALL-K", "name": "Riverside Auditorium", "capacity": 560},
+  {"venueCode": "HALL-L", "name": "Founders Lounge", "capacity": 150},
+  {"venueCode": "", "name": "Missing Code Room", "capacity": 80},
+  {"venueCode": "hall-lower", "name": "Lowercase Code Room", "capacity": 80},
+  {"venueCode": "HALL-ZERO", "name": "Zero Capacity Room", "capacity": 0},
+  {"venueCode": "HALL-A", "name": "Duplicate Central Hall", "capacity": 700},
+  {"venueCode": "HALL-SHORT", "name": "X", "capacity": 80},
+  {"venueCode": "HALL-LIMIT", "name": "Over Capacity Hall", "capacity": 100001}
+]

@@ -205,7 +205,7 @@ class DomainRepositoryTest {
     }
 
     private static Event event(String code, Category category, LocalDate startDate, String title, Venue venue) {
-        return new Event(code, title, venue, category, startDate, startDate.plusDays(1));
+        return new Event(code, title, venue, category.name(), startDate, startDate.plusDays(1));
     }
 
     private static Venue venue(String code, String name, int capacity) {
