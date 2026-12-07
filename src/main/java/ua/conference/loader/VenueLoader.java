@@ -1,5 +1,7 @@
 package ua.conference.loader;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ua.conference.exception.InvalidDataException;
@@ -16,6 +18,7 @@ import java.util.List;
 public final class VenueLoader {
     private static final Logger LOGGER = LoggerFactory.getLogger(VenueLoader.class);
     private static final String HEADER = "venueCode,name,capacity";
+    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
     private VenueLoader() { }
 
     /** Loads a UTF-8 CSV file. Access failures are logged and return an empty list. */
@@ -59,7 +62,11 @@ public final class VenueLoader {
         try {
             String[] fields = line.split(",", -1);
             if (fields.length != 3) throw new IllegalArgumentException("Expected 3 comma-separated fields");
-            return new Venue(fields[0], fields[1], Integer.parseInt(fields[2].trim()));
+            Venue venue = new Venue(fields[0], fields[1], Integer.parseInt(fields[2].trim()));
+            if (!VALIDATOR.validate(venue).isEmpty()) {
+                throw new IllegalArgumentException("Venue record failed validation");
+            }
+            return venue;
         } catch (IllegalArgumentException exception) {
             throw new InvalidDataException("Line " + lineNumber + ": " + exception.getMessage(), exception);
         }

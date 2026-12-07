@@ -58,14 +58,15 @@ public class EventRepository extends GenericRepository<Event> {
     }
 
     public List<Event> findByCategoryAndStartDateAfter(String category, LocalDate date) {
-        Category checkedCategory = parseCategory(category);
+        String checkedCategory = parseCategory(category);
         if (date == null) {
             IllegalArgumentException exception = new IllegalArgumentException("Date must not be null");
             LOGGER.error("Invalid event start date search", exception);
             throw exception;
         }
         List<Event> result = stream()
-                .filter(event -> event.getCategory() == checkedCategory && event.getStartDate().isAfter(date))
+                .filter(event -> event.getCategory().equals(checkedCategory)
+                        && event.getStartDate().isAfter(date))
                 .toList();
         logSearch("category " + checkedCategory + " and start date after " + date, result.size());
         return result;
@@ -74,7 +75,6 @@ public class EventRepository extends GenericRepository<Event> {
     public List<String> findDistinctCategories() {
         List<String> result = stream()
                 .map(Event::getCategory)
-                .map(Category::name)
                 .distinct()
                 .sorted()
                 .toList();
@@ -84,9 +84,9 @@ public class EventRepository extends GenericRepository<Event> {
     }
 
     public Optional<Event> findFirstByCategory(String category) {
-        Category checkedCategory = parseCategory(category);
+        String checkedCategory = parseCategory(category);
         Optional<Event> result = stream()
-                .filter(event -> event.getCategory() == checkedCategory)
+                .filter(event -> event.getCategory().equals(checkedCategory))
                 .findFirst();
         logSearch("first event by category " + checkedCategory, result.map(event -> 1).orElse(0));
         return result;
@@ -94,14 +94,14 @@ public class EventRepository extends GenericRepository<Event> {
 
     public Map<String, List<Event>> groupByCategory() {
         Map<String, List<Event>> result = stream()
-                .collect(Collectors.groupingBy(event -> event.getCategory().name()));
+                .collect(Collectors.groupingBy(Event::getCategory));
         LOGGER.info("Grouped {} events into {} categories", size(), result.size());
         return result;
     }
 
     public Map<String, Long> countEventsByCategory() {
         Map<String, Long> result = stream()
-                .collect(Collectors.groupingBy(event -> event.getCategory().name(), Collectors.counting()));
+                .collect(Collectors.groupingBy(Event::getCategory, Collectors.counting()));
         LOGGER.info("Counted {} events across {} categories", size(), result.size());
         return result;
     }
@@ -125,7 +125,7 @@ public class EventRepository extends GenericRepository<Event> {
         }
     }
 
-    private static Category parseCategory(String category) {
+    private static String parseCategory(String category) {
         if (category == null || category.isBlank()) {
             IllegalArgumentException exception = new IllegalArgumentException(
                     "Category must not be null or blank");
@@ -133,7 +133,7 @@ public class EventRepository extends GenericRepository<Event> {
             throw exception;
         }
         try {
-            return Category.valueOf(category.trim().toUpperCase(Locale.ROOT));
+            return Category.valueOf(category.trim().toUpperCase(Locale.ROOT)).name();
         } catch (IllegalArgumentException exception) {
             LOGGER.error("Invalid event category {}", category, exception);
             throw exception;

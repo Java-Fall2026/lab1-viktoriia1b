@@ -97,7 +97,7 @@ class GenericRepositoryTest {
         GenericRepository<Event> eventRepository = new GenericRepository<>(Event.class, Event::getEventCode);
         Participant participant = new Participant("alice@example.com", "Alice Example", "Example Labs");
         Venue venue = new Venue("HALL-A", "Main Hall", 300);
-        Event event = new Event("CONF-1", "Conference", venue, Category.TECH,
+        Event event = new Event("CONF-1", "Conference", venue, Category.TECH.name(),
                 LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12));
 
         participantRepository.add(participant);

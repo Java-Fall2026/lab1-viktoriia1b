@@ -1,5 +1,8 @@
 package ua.conference.loader;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import ua.conference.exception.InvalidDataException;
@@ -32,7 +35,12 @@ class VenueLoaderTest {
 
     @Test @DisplayName("Rejects non-positive venue capacity")
     void rejectsNonPositiveCapacity() {
-        assertThrows(IllegalArgumentException.class, () -> new Venue("HALL-A", "Main Hall", 0));
+        Venue invalid = new Venue("HALL-A", "Main Hall", 0);
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            assertTrue(validator.validate(invalid).stream()
+                    .anyMatch(violation -> violation.getPropertyPath().toString().equals("capacity")));
+        }
     }
 }
 

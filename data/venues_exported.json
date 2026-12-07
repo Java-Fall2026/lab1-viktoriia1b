@@ -1,0 +1,49 @@
+[ {
+  "venueCode" : "HALL-A",
+  "name" : "Central Conference Hall",
+  "capacity" : 900
+}, {
+  "venueCode" : "HALL-B",
+  "name" : "Innovation Center",
+  "capacity" : 420
+}, {
+  "venueCode" : "HALL-C",
+  "name" : "Science Auditorium",
+  "capacity" : 650
+}, {
+  "venueCode" : "HALL-D",
+  "name" : "Art Pavilion",
+  "capacity" : 280
+}, {
+  "venueCode" : "HALL-E",
+  "name" : "North Meeting Room",
+  "capacity" : 120
+}, {
+  "venueCode" : "HALL-F",
+  "name" : "Business Forum",
+  "capacity" : 500
+}, {
+  "venueCode" : "HALL-G",
+  "name" : "Research Theater",
+  "capacity" : 340
+}, {
+  "venueCode" : "HALL-H",
+  "name" : "Digital Stage",
+  "capacity" : 210
+}, {
+  "venueCode" : "HALL-I",
+  "name" : "Global Summit Hall",
+  "capacity" : 780
+}, {
+  "venueCode" : "HALL-J",
+  "name" : "Workshop Studio",
+  "capacity" : 96
+}, {
+  "venueCode" : "HALL-K",
+  "name" : "Riverside Auditorium",
+  "capacity" : 560
+}, {
+  "venueCode" : "HALL-NEW",
+  "name" : "Additional Conference Hall",
+  "capacity" : 180
+} ]

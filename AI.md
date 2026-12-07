@@ -1,132 +1,145 @@
-Act as a Senior Java Software Engineer. Inspect the existing codebase in this repository (from Labs 01–04) and implement **Lab 05: Comparable, Comparator, and Stream API** for **Variant 9 (Event & Conference Management)**.
+Act as a Senior Java Software Engineer. Inspect the existing codebase in this repository (from Labs 01–05) and implement **Lab 06: Files, Serialization, and Validation** for **Variant 9 (Event & Conference Management)**.
 
 Before writing code, inspect the existing domain classes/records (`Participant`, `Venue`, `Event`, `EventRegistration`), `GenericRepository<T>`, `IdentityExtractor<T>`, and `Main` so that all method signatures, package names, and accessor names (`get...()` vs record accessors) match the existing codebase seamlessly.
 
 ---
 
 ### 1. Domain Context (Variant 9: Event & Conference Management)
-- `Participant`: `email` (🔑, lowercase), `fullName`, `organization`
-- `Venue`: `venueCode` (🔑, e.g. `"HALL-A"`), `name`, `capacity` (`int > 0`)
-- `Event`: `eventCode` (🔑), `title`, `venue` (`Venue`), `category` (`TECH`, `SCIENCE`, `BUSINESS`, `ART`), `startDate` (`LocalDate`), `endDate` (`LocalDate >= startDate`)
-- `EventRegistration` (🔑❓): `event` (`Event`), `participant` (`Participant`), `ticketType` (`STANDARD`, `VIP`, `SPEAKER`, `PRESS`), `registrationDate` (`LocalDate <= event.getStartDate()`)
+Work with the two domain entities and repositories from Lab 05 (`Venue` / `VenueRepository` and `Event` / `EventRepository`):
+- **`Venue`**:
+  - `String venueCode` (🔑) — not blank, e.g. `"HALL-A"`
+  - `String name` — not blank
+  - `int capacity` — strictly `> 0`
+- **`Event`**:
+  - `String eventCode` (🔑) — not blank
+  - `String title` — not blank
+  - `Venue venue` — not null
+  - `String category` — allowed values: `TECH`, `SCIENCE`, `BUSINESS`, `ART`
+  - `LocalDate startDate` — not null
+  - `LocalDate endDate` — not null; `>= startDate`
 
 ---
 
-### 2. Part 1 — Repositories & Ordering
-
-1. **Natural Order (`Comparable<T>`)**:
-   - Implement `Comparable<Event>` on `Event` and `Comparable<Venue>` on `Venue` based on their primary identity fields (`eventCode` and `venueCode` respectively).
-   - Use `String::compareTo` / `Comparator.comparing(...)`. Never use subtraction (`a - b`).
-   - Ensure `compareTo` is consistent with `equals`: `a.compareTo(b) == 0` if and only if `a.equals(b)`.
-
-2. **Enhance `GenericRepository<T>`**:
-   - Keep all fields in `GenericRepository<T>` strictly `private`. Subclasses must access data only via public methods.
-   - Create `public enum SortOrder { ASC, DESC }` in the same package as `GenericRepository<T>`.
-   - Add two sorting methods using **Stream API** (no `for` loops, no string flags like `"asc"`):
-     - `public List<T> findAllSorted(Comparator<T> comparator)`
-     - `public List<T> findAllSortedByIdentity(SortOrder order)` (sorts by the repository's identity keys in `ASC` or `DESC` order).
-   - Add `public Stream<T> stream()` returning a stream over the repository elements.
-
-3. **Domain Repositories (`EventRepository` & `VenueRepository`)**:
-   - Create `EventRepository extends GenericRepository<Event>` and `VenueRepository extends GenericRepository<Venue>`.
-   - Pass the identity extractor via a **method reference** in `super(...)` (e.g., `Event::getEventCode` or `Event::eventCode` matching the existing accessor), NOT a lambda.
-   - Implement at least **two domain sorting methods** in each repository that delegate to inherited `findAllSorted(...)` using lambdas and method references:
-     - In `EventRepository`:
-       1. `findAllSortedByStartDate()` (ascending by `startDate`, then `eventCode`).
-       2. `findAllSortedByCategoryAndStartDateDesc()` (multi-level comparator using `Comparator.comparing(...)`, `.thenComparing(...)`, `.reversed()`, and `Comparator.nullsLast(...)` where appropriate).
-     - In `VenueRepository`:
-       1. `findAllSortedByCapacityDesc()` (using `Integer.compare` / `Comparator.comparingInt(...).reversed()`).
-       2. `findAllSortedByNameAndCapacity()` (multi-level comparator using `thenComparing` and `nullsLast`).
-
-4. **Collection with Custom Comparator (`TreeSet` / `TreeMap`)**:
-   - Create a `TreeSet<Venue>` initialized with a custom comparator that is **not** consistent with `equals` (e.g., `Comparator.comparingInt(Venue::getCapacity)`).
-   - Add two distinct `Venue` objects (different `venueCode`, so `equals()` returns `false`) that have the exact same `capacity`.
-   - Demonstrate that the resulting `TreeSet` has size `1`.
+### 2. Dependencies (`build.gradle`)
+Add the required dependencies to `build.gradle` (use matching Jackson 2.x versions):
+- `com.fasterxml.jackson.core:jackson-databind`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml`
+- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310`
+- `org.hibernate.validator:hibernate-validator` (which brings `jakarta.validation:jakarta.validation-api`)
+- `org.glassfish.expressly:expressly` (required Expression Language implementation for Hibernate Validator)
 
 ---
 
-### 3. Part 2 — Search, Grouping & Aggregation via Stream API
+### 3. Part 1 — Files, `FileStorage<T>`, and `Properties` Configuration
 
-**STRICT CONSTRAINT:** Do NOT use `for` loops in any sorting, searching, grouping, or aggregation method. Use Stream API exclusively (`filter`, `map`, `sorted`, `distinct`, `limit`).
+1. **Data Files in `data/` (at repository root)**:
+   Hand-craft three realistic data files in `data/`:
+   - `data/venues.json`: at least **15 records**, including:
+     - at least **3 invalid records**, each violating a *different* validation rule (e.g., blank `venueCode`, invalid `venueCode` pattern/size, non-positive `capacity`);
+     - at least **1 duplicate** `venueCode`.
+   - `data/events.yaml`: at least **15 records** with dates formatted as ISO strings (`2026-11-02`, never arrays of numbers), including:
+     - at least **3 invalid records**, each violating a *different* validation rule (e.g., blank `title`, invalid `category`, `endDate` earlier than `startDate` violating the custom annotation);
+     - at least **1 duplicate** `eventCode`.
+   - `data/broken.json`: a JSON file with a deliberate syntax error (e.g., missing closing brace or trailing malformed token).
 
-1. **Search Methods in Domain Repositories**:
-   - In `EventRepository`:
-     - Text match (exact/partial, case-insensitive): `findByTitleContaining(String keyword)`
-     - Date range (inclusive): `findByStartDateBetween(LocalDate from, LocalDate to)`
-     - Two conditions simultaneously: `findByCategoryAndStartDateAfter(String category, LocalDate date)`
-     - Distinct/mapped stream operation: `findDistinctCategories()` (using `map`, `distinct`, `sorted`)
-   - In `VenueRepository`:
-     - Text match (exact/partial, case-insensitive): `findByNameContaining(String keyword)`
-     - Numeric range (inclusive): `findByCapacityBetween(int minCapacity, int maxCapacity)`
-     - Two conditions simultaneously: `findByNameContainingAndMinCapacity(String keyword, int minCapacity)`
-     - Top-N sorted stream operation: `findTopLargestVenues(int limit)` (using `sorted` and `limit`)
+2. **`DataFormat` & Generic `FileStorage<T>`**:
+   - Create `public enum DataFormat { JSON, YAML }` with a static helper `fromPath(Path file)` that detects `.json`, `.yaml`, and `.yml` (case-insensitive) and throws `IllegalArgumentException` for any unknown or missing file extension.
+   - Create a single generic class (do NOT create separate JSON/YAML storage classes):
+     ```java
+     public class FileStorage<T> {
+         public FileStorage(Class<T> type) { ... }
+         public List<T> load(Path file) throws IOException { ... }
+         public void save(Path file, List<T> items) throws IOException { ... }
+     }
+     ```
+   - Configure Jackson (`ObjectMapper` for JSON and `YAMLMapper` / `YAMLFactory` for YAML) with `JavaTimeModule` and `SerializationFeature.WRITE_DATES_AS_TIMESTAMPS = false` so `LocalDate` values serialize and deserialize strictly as ISO-8601 strings (`"2026-11-02"`). Ensure `createdAt` from `BaseEntity` does not break Jackson deserialization or `equals` comparisons (e.g., configure `@JsonCreator` / `@JsonProperty` and `@JsonIgnore` on `createdAt` if appropriate).
 
-2. **Single-Object Search (`Optional<T>`)**:
-   - Add methods returning `Optional<T>` using `.findFirst()` (e.g., `findFirstByCategory(String category)` in `EventRepository` and `findFirstByMinCapacity(int minCapacity)` in `VenueRepository`).
-
-3. **Grouping & Aggregation (3 distinct return types across repositories)**:
-   - Grouping by field (`Collectors.groupingBy`):
-     `public Map<String, List<Event>> groupByCategory()` in `EventRepository`.
-   - Counting/averaging/summing by group (`Collectors.groupingBy` + downstream collector):
-     `public Map<String, Long> countEventsByCategory()` (using `Collectors.counting()`) and/or `public Map<String, Double> averageCapacityByNamePrefix()` in `VenueRepository`.
-   - Reducing entire collection to a single number (`reduce` or `mapToInt().sum()` / `summaryStatistics()`):
-     `public int getTotalCapacity()` in `VenueRepository` (using `map(Venue::getCapacity).reduce(0, Integer::sum)` so an empty repository safely returns `0`).
-
----
-
-### 4. Part 3 — Logging, JUnit 5 Tests & Main
-
-1. **SLF4J Logging (3 levels: `INFO`, `WARN`, `ERROR`)**:
-   - Log every sort operation (criterion + number of returned elements) at `INFO`.
-   - Log every search operation (criterion + number of matches found) at `INFO`, and log empty search results at `WARN`.
-   - Log exceptions / invalid operations (such as reusing a consumed stream or invalid arguments) at `ERROR`.
-
-2. **JUnit 5 Tests (Minimum 10 tests)**:
-   Write comprehensive JUnit 5 tests with English `@DisplayName` annotations covering:
-   1. Natural order: `Collections.sort(...)` on `List<Event>` and `List<Venue>` produces the expected order.
-   2. Multi-level comparator: objects with equal primary key are ordered by the secondary key.
-   3. `findAllSortedByIdentity(SortOrder.ASC)` and `findAllSortedByIdentity(SortOrder.DESC)` return mutually reversed lists.
-   4. Comparator precision/safety: sorting objects with close numeric/comparable values (e.g., difference of 1 or fractional averages) works accurately without overflow or truncation.
-   5. `TreeSet` with comparator inconsistent with `equals`: adding two distinct objects with equal comparator keys results in `size() == 1`.
-   6. Search methods: range search excludes boundary-violating values; two-condition search excludes objects matching only one condition; text search matches properly.
-   7. Single-object search (`findFirst...`) returns `Optional.empty()` when no match exists.
-   8. `groupingBy` (`groupByCategory`) returns the expected number of groups and expected group size.
-   9. Aggregation (`getTotalCapacity`) on an empty repository does not throw and returns `0`.
-   10. Reusing an already consumed `Stream<T>` from `repository.stream()` throws `IllegalStateException`.
-
-3. **Update `Main`**:
-   Demonstrate all 9 required scenarios with **Ukrainian** console output:
-   1. Populate `EventRepository` and `VenueRepository` with realistic conference data.
-   2. Sort using natural order (`Comparable`) and domain criteria (including multi-level sorting).
-   3. Call `findAllSortedByIdentity` with both `SortOrder.ASC` and `SortOrder.DESC`.
-   4. Demonstrate `TreeSet<Venue>` with custom capacity comparator on two distinct venues with identical capacity.
-   5. Execute searches for every implemented criterion (text, range, two conditions, `distinct`/`limit`).
-   6. Demonstrate missing search result handling using `Optional` methods (`orElse`, `orElseGet`, `map`, `ifPresent`, `orElseThrow`) — **NEVER** use `isPresent() + get()`.
-   7. Demonstrate grouping (`groupByCategory`, `countEventsByCategory`) and aggregation (`getTotalCapacity`).
-   8. Demonstrate single-use `Stream<T>`: consume `repository.stream()` once, attempt to consume it a second time, catch `IllegalStateException`, and log it cleanly without crashing.
-   9. Show SLF4J logging across `INFO`, `WARN`, and `ERROR`.
-
-4. **Update `README.md` (for branch `lab5`)**:
-   - Add a clear 3–4 sentence explanation (in Ukrainian) of the `TreeSet` comparator experiment (why two distinct objects resulted in 1 element in the set).
-   - Add a placeholder section `## 🤖 Частина про AI` (5–7 sentences in Ukrainian) summarizing the prompt used and what to verify/refine manually.
+3. **Configuration via `src/main/resources/app.properties`**:
+   - Define keys for all file paths (e.g., `venues.input.path=data/venues.json`, `events.input.path=data/events.yaml`, `broken.input.path=data/broken.json`, `venues.output.path=data/venues_exported.json`).
+   - Create a configuration helper (e.g., `AppConfig`) that loads `app.properties` from classpath/resources and exposes `getRequiredProperty(String key)`.
+   - If a requested key is missing or blank, throw an exception (e.g., `IllegalStateException` or `IllegalArgumentException`) whose message **explicitly contains the missing key name**.
+   - **STRICT RULE:** Zero hardcoded file paths in `Main` or production classes (only in `app.properties` and `@TempDir` in tests).
 
 ---
 
-### 5. Code Quality & Language Rules
+### 4. Part 2 — Jakarta Validation (Standard & Custom Cross-Field Annotations)
+
+1. **Standard Annotations (minimum 5 distinct annotations with Ukrainian messages)**:
+   Annotate fields of `Venue` and `Event` using at least 5 different Jakarta Validation annotations, each with an explicit **Ukrainian** `message`:
+   - On `Venue`:
+     - `venueCode`: `@NotBlank(message = "...")`, `@Pattern(regexp = "^[A-Z0-9-]+$", message = "...")`
+     - `name`: `@NotBlank(message = "...")`, `@Size(min = 2, max = 100, message = "...")`
+     - `capacity`: `@Positive(message = "...")`, `@Max(value = 100000, message = "...")`
+   - On `Event`:
+     - `eventCode`: `@NotBlank(message = "...")`, `@Size(min = 3, max = 30, message = "...")`
+     - `title`: `@NotBlank(message = "...")`, `@Size(min = 3, max = 150, message = "...")`
+     - `venue`: `@NotNull(message = "...")`
+     - `category`: `@NotBlank(message = "...")`, `@Pattern(regexp = "^(?i)(TECH|SCIENCE|BUSINESS|ART)$", message = "...")`
+     - `startDate`: `@NotNull(message = "...")`
+     - `endDate`: `@NotNull(message = "...")`
+   - **Constructor Refactoring:** Remove manual `IllegalArgumentException` validation checks from `Venue` and `Event` constructors that duplicate these annotations so Jackson can instantiate objects from files and allow Jakarta `Validator` to collect *all* violations per object rather than failing fast during deserialization. Keep safe normalization (e.g., trimming/uppercasing non-null strings) in constructors.
+
+2. **Custom Cross-Field Annotation (`@ValidDateRange`)**:
+   - Create a class-level constraint annotation `@ValidDateRange` (`@Target(ElementType.TYPE)`, `@Retention(RetentionPolicy.RUNTIME)`, `@Constraint(validatedBy = ValidDateRangeValidator.class)`) with a **Ukrainian** default message (e.g., `"Дата завершення події має бути не раніше дати початку"`).
+   - Implement `ValidDateRangeValidator implements ConstraintValidator<ValidDateRange, Event>`: return `true` if `event == null`, `event.getStartDate() == null`, or `event.getEndDate() == null` (letting `@NotNull` report null fields), and otherwise check `!event.getEndDate().isBefore(event.getStartDate())`.
+   - Apply `@ValidDateRange` on `Event`.
+
+---
+
+### 5. Part 3 — Loading with Rejection (`DataLoader`, `LoadResult`), Logging, Tests & `Main`
+
+1. **`LoadResult` & `DataLoader`**:
+   - Define `public record RejectedRecord(int recordNumber, String field, String message)` (or group all violations per rejected record cleanly) and `public record LoadResult(int readCount, int addedCount, List<RejectedRecord> rejected)`.
+   - Implement `DataLoader`:
+     - Reads items using `FileStorage<T>`.
+     - Validates each item (1-based record index) using `jakarta.validation.Validator`. If invalid, records **all** `ConstraintViolation<T>` entries (record number in file, property path/field, Ukrainian message) as rejected—not just the first violation—and skips adding the item.
+     - Attempts to add valid items to `GenericRepository<T>`. If `DuplicateIdentityException` is thrown, catches it and records a rejected entry for that record number and identity field rather than crashing.
+     - If `FileStorage.load(file)` fails due to `IOException` (missing file or JSON/YAML syntax error), catches the exception, logs it at `ERROR`, and returns a `LoadResult` describing the file-level failure so loading of other files continues uninterrupted.
+     - **No file in `data/` may crash the program.**
+
+2. **SLF4J Logging (3 levels: `INFO`, `WARN`, `ERROR`)**:
+   - `INFO`: Per-file summary logging how many records were read, added, and rejected.
+   - `WARN`: Separate log line for each rejected record (record number, field, reason).
+   - `ERROR`: File read/parse failure (syntax error in `broken.json` or missing file), including the exception.
+
+3. **JUnit 5 Tests (Minimum 10 tests, using `@TempDir` — NEVER `data/`)**:
+   Write at least 10 JUnit 5 tests with English `@DisplayName` annotations verifying:
+   1. JSON round-trip: `FileStorage.save` followed by `load` returns an equal list.
+   2. YAML round-trip: `FileStorage.save` followed by `load` returns an equal list.
+   3. Saved file serializes `LocalDate` as an ISO string (`"2026-11-02"`), verified by reading raw file content.
+   4. Unknown file extension in `FileStorage` throws an exception.
+   5. Parameterized/individual tests verifying every standard Jakarta Validation annotation catches invalid values and reports the expected field name.
+   6. Custom annotation `@ValidDateRange`: valid `Event` passes validation (`violations.isEmpty()`), while `Event` with `endDate < startDate` fails validation.
+   7. `DataLoader` with invalid records: repository contains only valid items; `LoadResult` reports exact rejected count and captures multiple violations on a single invalid record.
+   8. Duplicate identity in input file is recorded in `LoadResult.rejected()` and does not throw an exception out of `DataLoader`.
+   9. Syntactically broken JSON file and non-existent file do not crash `DataLoader` (returns `LoadResult` cleanly).
+   10. Missing key in `Properties` configuration throws an exception whose message contains the missing key name.
+
+4. **Update `Main` (Ukrainian console output)**:
+   Demonstrate all 7 required steps:
+   1. Read configuration from `app.properties`.
+   2. Load both domain files (`venues` and `events`) via `DataLoader` and print summaries (read, added, rejected).
+   3. Print all rejected records — one line per rejected record.
+   4. Attempt to load `broken.json` and show that the program handles it gracefully.
+   5. Modify repository contents (e.g., add a new venue or remove an existing one) and save to the output file configured in `app.properties`.
+   6. Reload the saved file via `FileStorage` and verify/print that its contents match the repository.
+   7. Demonstrate SLF4J logging across `INFO`, `WARN`, and `ERROR`.
+
+5. **Update `AI`.md` (for branch `lab6`)**:
+   - Add a 2–3 sentence explanation in **Ukrainian** justifying which validation checks were removed from constructors vs kept, considering how Jackson instantiates objects from files.
+   - Add a placeholder section `## 🤖 Частина про AI` (5–7 sentences in Ukrainian).
+
+---
+
+### 6. Formatting & Language Rules
 - **English ONLY** for all code, class/method names, comments, Javadoc, `@DisplayName`, and exception messages.
-- **Ukrainian ONLY** for user-facing console output in `Main` and `README.md` explanations.
-- **Zero raw types** (no unparameterized `GenericRepository`, `List`, `Map`, `Comparator`, etc.).
-- **Zero `for` loops** in sorting and searching methods.
+- **Ukrainian ONLY** for user-facing console output in `Main`, Jakarta Validation annotation `message` attributes, and `README.md` explanations.
+- **Zero raw types** and **zero hardcoded file paths** in source code.
 
-# Лабораторна робота №5 — варіант 9
-## Comparable, Comparator та Stream API
+## Лабораторна робота №6 — обґрунтування валідації
 
-У роботі реалізовано природне сортування подій за кодом події та майданчиків за кодом майданчика. Репозиторії надають сортування за доменними критеріями, потоковий пошук, групування, підрахунок і обчислення загальної та середньої місткості. Методи пошуку повертають списки або `Optional`, а операції репозиторіїв журналюються через SLF4J.
-
-### Експеримент із `TreeSet`
-
-Для експерименту `TreeSet` використовує компаратор, який порівнює майданчики лише за місткістю. Два майданчики мають різні коди, тому це різні об’єкти за `equals`. Однак компаратор повертає нуль для однакової місткості, а `TreeSet` трактує такі елементи як дублікати. Тому після додавання двох майданчиків у множині залишається один елемент.
+Із конструкторів `Venue` та `Event` прибрано перевірки, які дублюють Jakarta Validation, щоб Jackson міг створити об’єкт і валідатор міг зібрати всі порушення для одного запису. У конструкторах залишено лише безпечне обрізання пробілів і нормалізацію категорії; правила обов’язковості, формату, меж чисел та узгодженості дат перевіряються анотаціями.
 
 ## AI
 
-Для цієї роботи AI отримав завдання реалізувати Лабораторну роботу №5 для варіанта 9 — «Управління подіями та конференціями». У промпті було визначено моделі, природний порядок, сортування, пошук, групування, агрегацію, журналювання, JUnit 5 і демонстрацію в `Main`. Також окремо вимагалося використовувати Stream API, не застосовувати цикли у пошукових та агрегувальних методах і зберігати сумісність із наявними accessors. Вручну слід перевірити, що порядок сортування відповідає очікуванням і `compareTo` узгоджений з `equals`. Варто запустити всі тести й переглянути поведінку пошуку на межах діапазонів, порожніх репозиторіях і некоректних аргументах. Перевірте повідомлення журналу рівнів `INFO`, `WARN` та `ERROR` і переконайтеся, що консольний вивід `Main` українською. За потреби уточніть тексти прикладів і дані відповідно до фактичної умови та результатів власного запуску.
+Для Лабораторної роботи №6 AI отримав запит реалізувати серіалізацію JSON/YAML, конфігурацію шляхів і перевірку Venue та Event для варіанта 9. У промпті також вимагалися обробка помилкових записів і дублікатів, журналювання, демонстрація в `Main` та щонайменше десять тестів із тимчасовими файлами. Вручну перевірте, що всі порушення одного об’єкта потрапляють до результату завантаження. Переконайтеся, що дати у файлах і після серіалізації мають формат ISO, а некоректний файл не зупиняє обробку інших даних. Запустіть повний набір тестів і перевірте фактичні підсумки читання, додавання та відхилення записів. За потреби уточніть тестові дані, тексти повідомлень і приклади відповідно до вимог викладача.

@@ -1,0 +1,153 @@
+- eventCode: EVT-2026-001
+  title: Java and Cloud Conference
+  venue:
+    venueCode: HALL-A
+    name: Central Conference Hall
+    capacity: 900
+  category: TECH
+  startDate: "2026-11-02"
+  endDate: "2026-11-04"
+- eventCode: EVT-2026-002
+  title: Applied Science Forum
+  venue:
+    venueCode: HALL-C
+    name: Science Auditorium
+    capacity: 650
+  category: SCIENCE
+  startDate: "2026-11-05"
+  endDate: "2026-11-06"
+- eventCode: EVT-2026-003
+  title: Business Leaders Summit
+  venue:
+    venueCode: HALL-F
+    name: Business Forum
+    capacity: 500
+  category: BUSINESS
+  startDate: "2026-11-08"
+  endDate: "2026-11-09"
+- eventCode: EVT-2026-004
+  title: Contemporary Arts Week
+  venue:
+    venueCode: HALL-D
+    name: Art Pavilion
+    capacity: 280
+  category: ART
+  startDate: "2026-11-11"
+  endDate: "2026-11-13"
+- eventCode: EVT-2026-005
+  title: Developer Tools Expo
+  venue:
+    venueCode: HALL-B
+    name: Innovation Center
+    capacity: 420
+  category: TECH
+  startDate: "2026-11-15"
+  endDate: "2026-11-16"
+- eventCode: EVT-2026-006
+  title: Climate Research Days
+  venue:
+    venueCode: HALL-G
+    name: Research Theater
+    capacity: 340
+  category: SCIENCE
+  startDate: "2026-11-18"
+  endDate: "2026-11-20"
+- eventCode: EVT-2026-007
+  title: Startup Investment Forum
+  venue:
+    venueCode: HALL-I
+    name: Global Summit Hall
+    capacity: 780
+  category: BUSINESS
+  startDate: "2026-11-22"
+  endDate: "2026-11-23"
+- eventCode: EVT-2026-008
+  title: Digital Art and Design
+  venue:
+    venueCode: HALL-H
+    name: Digital Stage
+    capacity: 210
+  category: ART
+  startDate: "2026-11-25"
+  endDate: "2026-11-26"
+- eventCode: EVT-2026-009
+  title: Secure Systems Conference
+  venue:
+    venueCode: HALL-A
+    name: Central Conference Hall
+    capacity: 900
+  category: TECH
+  startDate: "2026-12-01"
+  endDate: "2026-12-03"
+- eventCode: EVT-2026-010
+  title: Medical Data Symposium
+  venue:
+    venueCode: HALL-K
+    name: Riverside Auditorium
+    capacity: 560
+  category: SCIENCE
+  startDate: "2026-12-05"
+  endDate: "2026-12-06"
+- eventCode: EVT-2026-011
+  title: Future Commerce Congress
+  venue:
+    venueCode: HALL-F
+    name: Business Forum
+    capacity: 500
+  category: BUSINESS
+  startDate: "2026-12-08"
+  endDate: "2026-12-10"
+- eventCode: EVT-2026-012
+  title: Museum Innovation Lab
+  venue:
+    venueCode: HALL-L
+    name: Founders Lounge
+    capacity: 150
+  category: ART
+  startDate: "2026-12-12"
+  endDate: "2026-12-13"
+- eventCode: EVT-2026-013
+  title: " "
+  venue:
+    venueCode: HALL-E
+    name: North Meeting Room
+    capacity: 120
+  category: TECH
+  startDate: "2026-12-15"
+  endDate: "2026-12-16"
+- eventCode: EVT-2026-014
+  title: Unlisted Category Conference
+  venue:
+    venueCode: HALL-J
+    name: Workshop Studio
+    capacity: 96
+  category: MUSIC
+  startDate: "2026-12-18"
+  endDate: "2026-12-19"
+- eventCode: EVT-2026-015
+  title: Invalid Date Range Forum
+  venue:
+    venueCode: HALL-B
+    name: Innovation Center
+    capacity: 420
+  category: SCIENCE
+  startDate: "2026-12-22"
+  endDate: "2026-12-20"
+- eventCode: EVT-2026-001
+  title: Duplicate Conference Code
+  venue:
+    venueCode: HALL-C
+    name: Science Auditorium
+    capacity: 650
+  category: TECH
+  startDate: "2026-12-24"
+  endDate: "2026-12-25"
+- eventCode: AB
+  title: Short Event Code
+  venue:
+    venueCode: HALL-D
+    name: Art Pavilion
+    capacity: 280
+  category: ART
+  startDate: "2026-12-27"
+  endDate: "2026-12-28"

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ConferenceDomainTest {
     private Venue venue() { return new Venue("HALL-A", "Main Hall", 300); }
     private Event event() {
-        return new Event("CONF-1", "Conference", venue(), Category.TECH,
+        return new Event("CONF-1", "Conference", venue(), Category.TECH.name(),
                 LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12));
     }
 
