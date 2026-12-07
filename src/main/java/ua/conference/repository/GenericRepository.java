@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 public class GenericRepository<T> {
     private static final Logger LOGGER = LoggerFactory.getLogger(GenericRepository.class);
@@ -85,6 +87,48 @@ public class GenericRepository<T> {
 
     public List<T> findAll() {
         return List.copyOf(entities.values());
+    }
+
+    public List<T> findAllSorted(Comparator<T> comparator) {
+        if (comparator == null) {
+            IllegalArgumentException exception = new IllegalArgumentException("Comparator must not be null");
+            LOGGER.error("Cannot sort {} entities with a null comparator", type.getSimpleName(), exception);
+            throw exception;
+        }
+        try {
+            List<T> result = stream().sorted(comparator).toList();
+            LOGGER.info("Sorted {} {} entities using the supplied comparator", result.size(),
+                    type.getSimpleName());
+            return result;
+        } catch (RuntimeException exception) {
+            LOGGER.error("Unable to sort {} entities", type.getSimpleName(), exception);
+            throw exception;
+        }
+    }
+
+    public List<T> findAllSortedByIdentity(SortOrder order) {
+        if (order == null) {
+            IllegalArgumentException exception = new IllegalArgumentException("Sort order must not be null");
+            LOGGER.error("Cannot sort {} entities with a null sort order", type.getSimpleName(), exception);
+            throw exception;
+        }
+        Comparator<T> comparator = Comparator.comparing(extractor::identityOf);
+        if (order == SortOrder.DESC) {
+            comparator = comparator.reversed();
+        }
+        try {
+            List<T> result = stream().sorted(comparator).toList();
+            LOGGER.info("Sorted {} {} entities by identity in {} order", result.size(),
+                    type.getSimpleName(), order);
+            return result;
+        } catch (RuntimeException exception) {
+            LOGGER.error("Unable to sort {} entities by identity", type.getSimpleName(), exception);
+            throw exception;
+        }
+    }
+
+    public Stream<T> stream() {
+        return entities.values().stream();
     }
 
     public int size() {
