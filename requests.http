@@ -1,0 +1,156 @@
+@baseUrl = http://localhost:8080
+
+### List venues
+GET {{baseUrl}}/api/venues
+
+### Filter, sort, and paginate venues
+GET {{baseUrl}}/api/venues?name=Hall&minCapacity=100&maxCapacity=900&sort=capacity&order=DESC&limit=5&offset=0
+
+### Venue statistics
+GET {{baseUrl}}/api/venues/stats
+
+### Get a venue
+GET {{baseUrl}}/api/venues/HALL-A
+
+### Create a venue
+POST {{baseUrl}}/api/venues
+Content-Type: application/json
+
+{
+  "venueCode": "HALL-REST",
+  "name": "REST Conference Hall",
+  "capacity": 240
+}
+
+### Replace a venue
+PUT {{baseUrl}}/api/venues/HALL-A
+Content-Type: application/json
+
+{
+  "venueCode": "HALL-A",
+  "name": "Updated Central Hall",
+  "capacity": 920
+}
+
+### Delete a venue
+DELETE {{baseUrl}}/api/venues/HALL-REST
+
+### List events
+GET {{baseUrl}}/api/events
+
+### Filter, sort, and paginate events
+GET {{baseUrl}}/api/events?title=conference&category=TECH&from=2026-11-01&to=2026-12-31&sort=startDate&order=ASC&limit=5&offset=0
+
+### Event statistics
+GET {{baseUrl}}/api/events/stats
+
+### Get an event
+GET {{baseUrl}}/api/events/EVT-2026-001
+
+### Create an event
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "eventCode": "EVT-REST-001",
+  "title": "REST API Conference",
+  "venue": {
+    "venueCode": "HALL-A",
+    "name": "Central Conference Hall",
+    "capacity": 900
+  },
+  "category": "TECH",
+  "startDate": "2026-11-02",
+  "endDate": "2026-11-03"
+}
+
+### Replace an event
+PUT {{baseUrl}}/api/events/EVT-2026-001
+Content-Type: application/json
+
+{
+  "eventCode": "EVT-2026-001",
+  "title": "Updated Java Conference",
+  "venue": {
+    "venueCode": "HALL-A",
+    "name": "Central Conference Hall",
+    "capacity": 900
+  },
+  "category": "TECH",
+  "startDate": "2026-11-02",
+  "endDate": "2026-11-04"
+}
+
+### Delete an event
+DELETE {{baseUrl}}/api/events/EVT-REST-001
+
+### 400: several validation violations, including date range
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "eventCode": "",
+  "title": "",
+  "venue": null,
+  "category": "UNKNOWN",
+  "startDate": "2026-11-05",
+  "endDate": "2026-11-04"
+}
+
+### 400: malformed JSON
+POST {{baseUrl}}/api/venues
+Content-Type: application/json
+
+{"venueCode":
+
+### 400: invalid query parameter
+GET {{baseUrl}}/api/venues?limit=invalid
+
+### 400: PUT identity does not match URL
+PUT {{baseUrl}}/api/venues/HALL-A
+Content-Type: application/json
+
+{
+  "venueCode": "HALL-B",
+  "name": "Mismatched Hall",
+  "capacity": 300
+}
+
+### 400: unknown JSON property
+POST {{baseUrl}}/api/venues
+Content-Type: application/json
+
+{
+  "venueCode": "HALL-UNKNOWN",
+  "name": "Unknown Property Hall",
+  "capacity": 100,
+  "unexpected": true
+}
+
+### 404: missing identity
+GET {{baseUrl}}/api/venues/NO-SUCH-HALL
+
+### 404: unknown route
+GET {{baseUrl}}/api/unknown
+
+### 404: extra nested path segment
+GET {{baseUrl}}/api/venues/HALL-A/extra
+
+### 405: unsupported method for collection
+DELETE {{baseUrl}}/api/venues
+
+### 409: duplicate venue identity
+POST {{baseUrl}}/api/venues
+Content-Type: application/json
+
+{
+  "venueCode": "HALL-A",
+  "name": "Duplicate Hall",
+  "capacity": 300
+}
+
+### 415: unsupported content type
+POST {{baseUrl}}/api/venues
+Content-Type: text/plain
+
+{"venueCode":"HALL-TEXT","name":"Plain Text Hall","capacity":100}

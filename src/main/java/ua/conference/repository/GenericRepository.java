@@ -4,12 +4,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Comparator;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Stream;
 
 public class GenericRepository<T> {
@@ -17,7 +17,7 @@ public class GenericRepository<T> {
 
     private final Class<T> type;
     private final IdentityExtractor<T> extractor;
-    private final Map<String, T> entities = new LinkedHashMap<>();
+    private final ConcurrentMap<String, T> entities = new ConcurrentHashMap<>();
 
     public GenericRepository(Class<T> type, IdentityExtractor<T> extractor) {
         this.type = Objects.requireNonNull(type, "Type must not be null");
@@ -25,29 +25,52 @@ public class GenericRepository<T> {
     }
 
     public void add(T item) {
-        validateItem(item);
         String identity = identityOf(item);
-        if (entities.containsKey(identity)) {
+        if (entities.putIfAbsent(identity, item) != null) {
             DuplicateIdentityException exception = new DuplicateIdentityException(identity, type);
             LOGGER.warn("Rejected duplicate {} identity {}", type.getSimpleName(), identity);
             throw exception;
         }
 
-        entities.put(identity, item);
         LOGGER.info("Added {} with identity {}", type.getSimpleName(), identity);
     }
 
     public boolean addIfAbsent(T item) {
-        validateItem(item);
         String identity = identityOf(item);
-        if (entities.containsKey(identity)) {
+        if (entities.putIfAbsent(identity, item) != null) {
             LOGGER.warn("Rejected duplicate {} identity {}", type.getSimpleName(), identity);
             return false;
         }
 
-        entities.put(identity, item);
         LOGGER.info("Added {} with identity {}", type.getSimpleName(), identity);
         return true;
+    }
+
+    public boolean replace(T item) {
+        String identity = identityOf(item);
+        boolean replaced = entities.replace(identity, item) != null;
+        if (replaced) {
+            LOGGER.info("Replaced {} with identity {}", type.getSimpleName(), identity);
+        }
+        return replaced;
+    }
+
+    public String identityOf(T item) {
+        validateItem(item);
+        final String identity;
+        try {
+            identity = extractor.identityOf(item);
+        } catch (RuntimeException exception) {
+            LOGGER.error("Unable to extract identity for {}", type.getSimpleName(), exception);
+            throw exception;
+        }
+        if (identity == null || identity.isBlank()) {
+            IllegalArgumentException exception = new IllegalArgumentException(
+                    "Identity for " + type.getSimpleName() + " must not be null or blank");
+            LOGGER.error("Invalid identity for {}", type.getSimpleName(), exception);
+            throw exception;
+        }
+        return identity.trim();
     }
 
     public void addAll(Collection<T> items) {
@@ -136,13 +159,11 @@ public class GenericRepository<T> {
     }
 
     private boolean addIfAbsentWithoutSuccessLog(T item) {
-        validateItem(item);
         String identity = identityOf(item);
-        if (entities.containsKey(identity)) {
+        if (entities.putIfAbsent(identity, item) != null) {
             LOGGER.warn("Rejected duplicate {} identity {}", type.getSimpleName(), identity);
             return false;
         }
-        entities.put(identity, item);
         return true;
     }
 
@@ -152,24 +173,6 @@ public class GenericRepository<T> {
             LOGGER.error("Cannot add a null {} entity", type.getSimpleName(), exception);
             throw exception;
         }
-    }
-
-    private String identityOf(T item) {
-        final String identity;
-        try {
-            identity = extractor.identityOf(item);
-        } catch (RuntimeException exception) {
-            LOGGER.error("Unable to extract identity for {}", type.getSimpleName(), exception);
-            throw exception;
-        }
-
-        if (identity == null || identity.isBlank()) {
-            IllegalArgumentException exception = new IllegalArgumentException(
-                    "Identity for " + type.getSimpleName() + " must not be null or blank");
-            LOGGER.error("Invalid identity for {}", type.getSimpleName(), exception);
-            throw exception;
-        }
-        return identity.trim();
     }
 
     private String normalizeIdentity(String identity) {

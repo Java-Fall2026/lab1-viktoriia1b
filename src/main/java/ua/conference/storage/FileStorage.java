@@ -2,9 +2,7 @@ package ua.conference.storage;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import ua.conference.json.ObjectMapperFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,8 +19,8 @@ public class FileStorage<T> {
 
     public FileStorage(Class<T> type) {
         this.type = Objects.requireNonNull(type, "Type must not be null");
-        this.jsonMapper = configure(new ObjectMapper());
-        this.yamlMapper = configure(new ObjectMapper(new YAMLFactory()));
+        this.jsonMapper = ObjectMapperFactory.createJsonMapper();
+        this.yamlMapper = ObjectMapperFactory.createYamlMapper();
     }
 
     public List<T> load(Path file) throws IOException {
@@ -51,10 +49,5 @@ public class FileStorage<T> {
             case JSON -> jsonMapper;
             case YAML -> yamlMapper;
         };
-    }
-
-    private static ObjectMapper configure(ObjectMapper mapper) {
-        return mapper.registerModule(new JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
 }

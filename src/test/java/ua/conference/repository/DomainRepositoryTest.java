@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
@@ -123,11 +124,12 @@ class DomainRepositoryTest {
         venues.addAll(List.of(venue("LOW", "Low", 99), venue("MIN", "Min", 100),
                 venue("MAX", "Max", 200), venue("HIGH", "High", 201)));
 
-        assertEquals(List.of("LOWER", "UPPER"),
-                events.findByStartDateBetween(DATE, DATE.plusDays(2)).stream()
-                        .map(Event::getEventCode).toList());
-        assertEquals(List.of("MIN", "MAX"),
-                venues.findByCapacityBetween(100, 200).stream().map(Venue::venueCode).toList());
+        assertEquals(Set.of("LOWER", "UPPER"),
+                Set.copyOf(events.findByStartDateBetween(DATE, DATE.plusDays(2)).stream()
+                        .map(Event::getEventCode).toList()));
+        assertEquals(Set.of("MIN", "MAX"),
+                Set.copyOf(venues.findByCapacityBetween(100, 200).stream()
+                        .map(Venue::venueCode).toList()));
     }
 
     @Test
